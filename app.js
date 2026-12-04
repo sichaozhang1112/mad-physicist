@@ -1,0 +1,739 @@
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('world');
+  const flatCanvas = $('original');
+  const modal = $('modal');
+  const audio = window.createGameAudio();
+  const original = window.createOriginalView(flatCanvas);
+  const navigation = window.createMouseNavigation();
+  let pendingStrike = null;
+  const keys = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, KeyZ: 4, KeyX: 5, KeyA: 6, KeyS: 7 };
+  // Preserve quick taps and releases between two 60 Hz cartridge frames.
+  const inputs = Array.from({ length: 8 }, () => ({ sources: new Set(), edges: [], down: false }));
+  function setInput(index, source, down) {
+    const input = inputs[index];
+    const wasDown = input.sources.size > 0;
+    if (down) input.sources.add(source);
+    else input.sources.delete(source);
+    if (wasDown !== input.sources.size > 0) input.edges.push(!wasDown);
+  }
+  let titleChoice = null;
+  function frameInput() {
+    const result = inputs.map((input) => {
+      if (input.edges.length) input.down = input.edges.shift();
+      return input.down;
+    });
+    if (titleChoice !== null && result[4] && frame.scene === 'menu') {
+      result[0] = titleChoice === 'start';
+      result[1] = titleChoice === 'credits';
+      titleChoice = null;
+    }
+    return result;
+  }
+  // Keep the lava the player previously selected, including in offline file sessions.
+  let lavaStyle = 'crust';
+  try {
+    const saved = JSON.parse(localStorage.getItem('mad-physicist.art-styles'));
+    if (['crust', 'ribbons', 'embers'].includes(saved?.lava)) lavaStyle = saved.lava;
+  } catch {
+    // Browsers may disable local storage for local files.
+  }
+  const speakers = [
+    'Truth lost',
+    'S.H.I.F.T.',
+    'Newton',
+    'Guide',
+    'Galileo',
+    'Kelvin',
+    'Trinity',
+    'Truth',
+    'Epilogue',
+    'Guide',
+    'Mysterious code',
+    'Level code',
+    'Portal clear code'
+  ];
+  const gravity = "Newton's classroom",
+    time = "Galileo's classroom",
+    heat = "Kelvin's classroom";
+  const hub = 'Trial hall';
+  const entrance = (n) => 'Trial ' + n + ' / Entry';
+  const passage = (n) => 'Trial ' + n + ' / Passage';
+  const depths = (n) => 'Trial ' + n + ' / Depths';
+  const locations = [
+    '',
+    gravity,
+    'Gravity trial I',
+    'Gravity trial II',
+    time,
+    'Time trial',
+    heat,
+    hub,
+    entrance('I'),
+    passage('I'),
+    depths('I'),
+    entrance('II'),
+    passage('II'),
+    depths('II'),
+    entrance('III'),
+    passage('III'),
+    depths('III')
+  ];
+  const modes = [
+    ['Pull', 'Push'],
+    ['Haste', 'Slow'],
+    ['Heat', 'Cold']
+  ];
+  const relics = [
+    { key: 'A', button: 6, sprite: 384, name: 'Gravity' },
+    { key: 'S', button: 7, sprite: 392, name: 'Time' },
+    { key: 'X', button: 5, sprite: 388, name: 'Heat' }
+  ];
+  // The cartridge names TIC-80 controller buttons. The browser binds them to these keys.
+  const keyboard = { A: 'Z', B: 'X', X: 'A', Y: 'S' };
+  function keyboardLine(line) {
+    return line.replace(/'([ABXY])'/g, (_, button) => "'" + keyboard[button] + "'");
+  }
+  const portraits = {
+    0: [268, 14],
+    1: [256, 6],
+    2: [448, 1],
+    3: [396, 1],
+    4: [416, 1],
+    5: [486, 1],
+    6: [448, 1],
+    7: [492, 1],
+    8: [256, 6],
+    9: [396, 1]
+  };
+  let runtime,
+    frame,
+    renderer,
+    panel = '',
+    muted = false,
+    flat = false,
+    fatal = false;
+  let accumulator = 0,
+    lastTime = 0,
+    locationUntil = 0,
+    hintUntil = 0;
+  let priorLevel = -1,
+    priorDialog = '',
+    priorLoadout = '',
+    needsDraw = true;
+  let gesture = null;
+  function tap(index, source) {
+    setInput(index, source, true);
+    setInput(index, source, false);
+  }
+  function releaseGesture() {
+    const previous = gesture;
+    gesture = null;
+    canvas.classList.remove('orbiting');
+    if (previous?.surface.hasPointerCapture(previous.id)) previous.surface.releasePointerCapture(previous.id);
+  }
+  const credits = [
+    ['Code', 'RATTAR, Playground'],
+    ['Art', 'Hustree, M!'],
+    ['Producer', 'GANAH'],
+    ['Design', 'Roku, Timechaser, GANAH'],
+    ['Sound', 'Roku, Playground'],
+    ['Music', 'Roku']
+  ];
+  function paintMeter(canvas, value, max, fill, light) {
+    const context = canvas.getContext('2d');
+    const width = canvas.width,
+      height = canvas.height;
+    const pixels = Math.round((width - 2) * Math.max(0, Math.min(1, value / max)));
+    context.fillStyle = '#100c1c';
+    context.fillRect(0, 0, width, height);
+    context.fillStyle = '#394652';
+    context.fillRect(1, 1, width - 2, height - 2);
+    context.fillStyle = fill;
+    context.fillRect(1, 1, pixels, height - 2);
+    context.fillStyle = light;
+    context.fillRect(1, 1, pixels, 1);
+    context.fillStyle = '#100c1c';
+    for (let x = 11; x < width - 1; x += 10) context.fillRect(x, height - 2, 1, 1);
+    canvas.setAttribute('aria-valuenow', value);
+    canvas.setAttribute('aria-valuemax', max);
+  }
+  function setText(el, text) {
+    if (el.textContent !== text) el.textContent = text;
+  }
+  function resetInput() {
+    navigation.cancel();
+    pendingStrike = null;
+    releaseGesture();
+    titleChoice = null;
+    for (const input of inputs) {
+      input.sources.clear();
+      input.edges.length = 0;
+      input.down = false;
+    }
+    accumulator = 0;
+    document.querySelectorAll('.held').forEach((el) => el.classList.remove('held'));
+  }
+  function unlockOnGesture() {
+    audio.unlock();
+    window.removeEventListener('pointerdown', unlockOnGesture, true);
+    window.removeEventListener('keydown', unlockOnGesture, true);
+  }
+  window.addEventListener('pointerdown', unlockOnGesture, true);
+  window.addEventListener('keydown', unlockOnGesture, true);
+
+  function beginGame() {
+    resetInput();
+    runtime = window.createGameRuntime();
+    frame = runtime.frame([]);
+    playSounds(frame);
+    priorLevel = -1;
+    priorDialog = '';
+    priorLoadout = '';
+    hintUntil = 0;
+    flat = false;
+    needsDraw = true;
+    closePanel();
+    updateHud(performance.now());
+  }
+  function playSounds(snapshot) {
+    for (const event of snapshot.sounds) audio[event.op](...event.args);
+  }
+  function activeCanvas() {
+    return frame?.nativeScreen || flat ? flatCanvas : canvas;
+  }
+  function updateHud(now) {
+    const native = frame.nativeScreen;
+    const inRoom = !native && frame.scene === 'play' && frame.level > 0;
+    const active = activeCanvas();
+    canvas.hidden = active !== canvas;
+    flatCanvas.hidden = active !== flatCanvas;
+    $('titleChoices').hidden = native !== 'title' || frame.scene !== 'menu' || !!panel;
+    $('statusBar').hidden = !inRoom;
+    $('touch').hidden = !inRoom || !!panel;
+    if (native) {
+      const label =
+        native === 'title'
+          ? 'Mad Physicist title screen'
+          : native === 'credits'
+            ? 'Credits. Click to return.'
+            : frame.dialog?.lines.join(' ') || 'Opening story. Click to continue.';
+      flatCanvas.setAttribute('aria-label', label);
+    } else if (flat) {
+      flatCanvas.setAttribute('aria-label', 'Original top-down game view');
+    }
+    if (!inRoom) {
+      for (const id of ['loadout', 'boss', 'hint', 'dialog']) $(id).hidden = true;
+      priorDialog = '';
+      return;
+    }
+    const player = frame.player;
+    const hp = Math.max(0, Math.ceil(player.hp));
+    setText($('healthNum'), hp + ' / ' + player.maxHp);
+    const meter = $('healthMeter');
+    if (
+      Number(meter.getAttribute('aria-valuenow')) !== hp ||
+      Number(meter.getAttribute('aria-valuemax')) !== player.maxHp
+    ) {
+      paintMeter(meter, hp, player.maxHp, '#8dc244', '#b5da70');
+    }
+    $('inventory').hidden = !player.keys;
+    setText($('keys'), String(player.keys));
+    if (priorLevel !== frame.level) {
+      if (priorLevel === -1) hintUntil = now + 6500;
+      releaseGesture();
+      navigation.cancel();
+      pendingStrike = null;
+      priorLevel = frame.level;
+      locationUntil = now + 2100;
+      setText($('location'), locations[frame.level]);
+    }
+    $('location').classList.toggle('show', now < locationUntil && !frame.dialog && !frame.boss && !panel);
+    $('hint').hidden = now >= hintUntil || !!frame.dialog || !!panel;
+    const stamp = frame.artifacts.map((a) => [a.owned, a.mode, a.active, a.cooldown > 0].join()).join('|');
+    if (priorLoadout !== stamp) {
+      priorLoadout = stamp;
+      frame.artifacts.forEach((a, i) => {
+        const relic = relics[i];
+        const slot = $('loadout').children[i];
+        const touch = $('touch').querySelector('[data-btn="' + relic.button + '"]');
+        slot.hidden = touch.hidden = !a.owned;
+        if (!a.owned) return;
+        const label = relic.name + ': ' + modes[i][a.mode];
+        for (const el of [slot, touch]) el.setAttribute('aria-label', label);
+        slot.classList.toggle('active', a.active);
+        slot.classList.toggle('cooldown', !a.active && a.cooldown > 0);
+        window.drawCartIcon(slot.querySelector('canvas'), relic.sprite + 2 * a.mode);
+        setText(slot.querySelector('.slot-caption'), label);
+      });
+    }
+    $('loadout').hidden = !!frame.dialog;
+    $('boss').hidden = !frame.boss || !!frame.dialog;
+    if (frame.boss) {
+      const bossMeter = $('bossMeter');
+      if (
+        Number(bossMeter.getAttribute('aria-valuenow')) !== frame.boss.hp ||
+        Number(bossMeter.getAttribute('aria-valuemax')) !== frame.boss.maxHp
+      ) {
+        paintMeter(bossMeter, frame.boss.hp, frame.boss.maxHp, '#c85f49', '#e9a266');
+      }
+    }
+    const d = frame.dialog;
+    $('dialog').hidden = !d;
+    $('dialog').toggleAttribute('data-code', Boolean(d?.code));
+    if (!d) {
+      priorDialog = '';
+      return;
+    }
+    const stampDialog = d.id + '/' + d.page;
+    const name = speakers[d.id] || 'S.H.I.F.T.';
+    if (priorDialog !== stampDialog) {
+      releaseGesture();
+      navigation.cancel();
+      pendingStrike = null;
+      priorDialog = stampDialog;
+      const [id, key] = portraits[d.id] || [256, 6];
+      window.drawCartIcon($('speakerPortrait'), id, 2, 2, key);
+      setText($('speaker'), name);
+    }
+    if (d.code) {
+      const digits = [...d.code]
+        .map((digit, i) => (i === d.cursor - 1 ? '[' + digit + ']' : digit))
+        .join(' ');
+      const prompt = 'Up/down: edit. Left/right: select. Z: enter. ' + digits;
+      setText($('dialogLine'), prompt);
+      $('advance').hidden = false;
+      $('dialog').setAttribute('aria-label', name + '. ' + prompt);
+      return;
+    }
+    // Preserve the original script, pagination and character-by-character timing.
+    // The speaker's name is already displayed above the text.
+    const start = d.lines.length > 1 && d.lines[0].trim().endsWith(':') ? 1 : 0;
+    const lines = d.lines.slice(start).map(keyboardLine);
+    const visible = lines.map((line, i) => line.slice(0, d.visible[i + start].length).trim()).filter(Boolean);
+    setText($('dialogLine'), visible.join(' '));
+    $('advance').hidden = d.elapsed < d.duration;
+    $('dialog').setAttribute(
+      'aria-label',
+      name + '. ' + lines.map((line) => line.trim()).join(' ') + ' Press Z to continue.'
+    );
+  }
+  function switchView() {
+    if (!renderer || frame.nativeScreen || !frame.level) return;
+    releaseGesture();
+    flat = !flat;
+    canvas.hidden = flat;
+    flatCanvas.hidden = !flat;
+    needsDraw = true;
+  }
+  function menuButton(action, label, hint = '', primary = false) {
+    return (
+      '<button type="button" data-action="' +
+      action +
+      '"' +
+      (primary ? ' class="primary"' : '') +
+      '><span>' +
+      label +
+      '</span><small>' +
+      hint +
+      '</small></button>'
+    );
+  }
+  function list(rows) {
+    return '<dl>' + rows.map(([key, val]) => '<dt>' + key + '</dt><dd>' + val + '</dd>').join('') + '</dl>';
+  }
+  function buildPanel(name, focusAction) {
+    panel = name;
+    resetInput();
+    audio.setPaused(true);
+    $('touch').hidden = true;
+    $('pause').hidden = true;
+    $('hint').hidden = true;
+    $('location').classList.remove('show');
+    modal.hidden = false;
+    const back = '<button class="back" type="button" data-action="pause">Back</button>';
+    let title, body;
+    switch (name) {
+      case 'credits':
+        title = 'Mad Physicist';
+        body = '<p>PEANUX Studio / 2019 / ' + window.MadCartridge.version + '</p>' + list(credits) + back;
+        break;
+      case 'restart':
+        title = 'Restart game?';
+        body =
+          '<p>Return to the title screen and start a new game?</p><div class="menu-list">' +
+          menuButton('resume', 'Keep playing', '', true) +
+          menuButton('new', 'Start again') +
+          '</div>';
+        break;
+      default:
+        title = 'Paused';
+        body =
+          '<div class="menu-list">' +
+          menuButton('resume', 'Resume', 'Esc', true) +
+          (canSkip() ? menuButton('next', 'Next checkpoint', 'N') : '') +
+          menuButton('sound', muted ? 'Unmute sound' : 'Mute sound') +
+          menuButton('credits', 'Credits') +
+          menuButton('restart', 'Restart game') +
+          '</div>';
+    }
+    setText($('panelTitle'), title);
+    $('panelBody').innerHTML = body;
+    const first =
+      modal.querySelector('[data-action="' + (focusAction || 'resume') + '"]') ||
+      modal.querySelector('[data-action]');
+    if (first) first.focus({ preventScroll: true });
+    needsDraw = true;
+  }
+  function closePanel() {
+    panel = '';
+    modal.hidden = true;
+    $('touch').hidden = false;
+    $('pause').hidden = false;
+    resetInput();
+    audio.setPaused(document.hidden);
+    activeCanvas().focus({ preventScroll: true });
+    needsDraw = true;
+  }
+  function panelBack() {
+    if (panel === 'pause') closePanel();
+    else buildPanel('pause', panel);
+  }
+  function canSkip() {
+    return (
+      frame?.scene === 'play' &&
+      frame.level > 0 &&
+      !frame.boss &&
+      (!frame.nativeScreen || frame.dialog?.id === 7) &&
+      frame.dialog?.id !== 8
+    );
+  }
+  function nextCheckpoint() {
+    if (!canSkip()) return;
+    const next = runtime.nextCheckpoint();
+    if (!next) return;
+    resetInput();
+    frame = next;
+    if (panel) closePanel();
+    playSounds(next);
+    hintUntil = 0;
+    needsDraw = true;
+    updateHud(performance.now());
+  }
+  function resizeInterface() {
+    const { width, height } = $('game').getBoundingClientRect();
+    const grid = window.gamePixelGrid(width, height);
+    document.documentElement.style.setProperty('--unit', grid.step + 'px');
+    $('game').classList.toggle('narrow-grid', grid.width < 280);
+    needsDraw = true;
+  }
+  resizeInterface();
+  window.addEventListener('resize', resizeInterface);
+  $('pause').addEventListener('click', () => buildPanel('pause'));
+  $('closePanel').addEventListener('click', panelBack);
+  modal.addEventListener('click', (e) => {
+    const act = e.target.closest('[data-action]')?.dataset.action;
+    if (act === 'resume') closePanel();
+    else if (act === 'new') beginGame();
+    else if (act === 'next') nextCheckpoint();
+    else if (act === 'sound') {
+      muted = !muted;
+      audio.setMuted(muted);
+      buildPanel('pause', 'sound');
+    } else if (act) buildPanel(act);
+  });
+  for (const button of $('titleChoices').querySelectorAll('button')) {
+    const option = button.dataset.titleChoice;
+    button.addEventListener('pointerenter', (event) => {
+      if (event.pointerType === 'mouse' && frame.scene === 'menu')
+        tap(option === 'start' ? 0 : 1, 'menu-hover');
+    });
+    button.addEventListener('click', () => {
+      if (frame.scene !== 'menu' || panel) return;
+      titleChoice = option;
+      tap(4, 'title-choice');
+    });
+  }
+
+  function deckPoint(g) {
+    if (!flat) return renderer.groundPoint(g.x, g.y, frame);
+    const rect = flatCanvas.getBoundingClientRect();
+    const scale = Math.min(rect.width / 240, rect.height / 136);
+    const x = (g.x - rect.left - (rect.width - 240 * scale) / 2) / scale;
+    const y = (g.y - rect.top - (rect.height - 136 * scale) / 2) / scale;
+    return x >= 0 && x < 240 && y >= 0 && y < 136 ? { x: x + frame.camera.x, y: y + frame.camera.y } : null;
+  }
+  function canAct() {
+    return (
+      frame &&
+      !panel &&
+      frame.scene === 'play' &&
+      frame.level > 0 &&
+      !frame.nativeScreen &&
+      !frame.dialog &&
+      !frame.player.dead
+    );
+  }
+  function clickSword(point) {
+    navigation.cancel();
+    if (!canAct()) {
+      tap(4, 'canvas-click');
+      return;
+    }
+    if (!point || frame.player.stun > 0 || frame.player.attacking) return;
+    const p = frame.player;
+    const dx = point.x - (p.x + p.w / 2),
+      dy = point.y - (p.y + p.h / 2);
+    const horizontal = Math.abs(dx) >= Math.abs(dy);
+    const turn =
+      (dx || dy) && (p.dx !== (horizontal ? Math.sign(dx) : 0) || p.dy !== (horizontal ? 0 : Math.sign(dy)));
+    pendingStrike = { point, turn: Boolean(turn || inputs[4].down) };
+    hintUntil = 0;
+  }
+  function simulate() {
+    const buttons = frameInput();
+    if (!canAct()) {
+      pendingStrike = null;
+      navigation.cancel();
+    }
+    const strike = pendingStrike;
+    if (strike) {
+      buttons.fill(false, 0, 4);
+      buttons[4] = !strike.turn;
+    } else if (!buttons.slice(0, 4).some(Boolean)) {
+      const direction = navigation.directions(frame);
+      if (direction) {
+        const [dx, dy] = direction;
+        buttons[0] = dy < 0;
+        buttons[1] = dy > 0;
+        buttons[2] = dx < 0;
+        buttons[3] = dx > 0;
+      }
+    }
+    frame = runtime.frame(buttons, strike?.point);
+    playSounds(frame);
+    if (strike?.turn && canAct() && !frame.player.stun) {
+      strike.turn = false;
+      return true; // Present the turned standing pose before consuming the sword press.
+    }
+    pendingStrike = null;
+    return false;
+  }
+  function worldPointer(event) {
+    if (fatal || panel) return;
+    const surface = event.currentTarget;
+    if (!gesture) {
+      if (event.type !== 'pointerdown' || !(event.buttons & 3)) return;
+      gesture = {
+        id: event.pointerId,
+        surface,
+        x: event.clientX,
+        y: event.clientY,
+        buttons: 0,
+        primary: null
+      };
+      surface.setPointerCapture(event.pointerId);
+      surface.focus({ preventScroll: true });
+    }
+    const g = gesture;
+    if (g.id !== event.pointerId || g.surface !== surface) return;
+    event.preventDefault();
+    const was = g.buttons;
+    g.buttons = event.buttons;
+    const x = event.clientX,
+      y = event.clientY;
+    if (!(was & 2) && g.buttons & 2 && canAct()) {
+      const destination = deckPoint({ x, y });
+      if (destination) {
+        pendingStrike = null;
+        navigation.setTarget(frame, destination);
+        hintUntil = 0;
+      }
+    }
+    if (!(was & 1) && g.buttons & 1) {
+      g.primary = {
+        startX: x,
+        startY: y,
+        dragged: false,
+        canOrbit: surface === canvas && !frame.dialog && !frame.nativeScreen
+      };
+    }
+    if (was & 1 && g.primary) {
+      const down = g.primary;
+      if (Math.hypot(x - down.startX, y - down.startY) >= 5) down.dragged = true;
+      if (down.dragged && down.canOrbit && (x !== g.x || y !== g.y)) {
+        renderer.orbit(x - g.x, y - g.y);
+        canvas.classList.add('orbiting');
+        needsDraw = true;
+        hintUntil = 0;
+      }
+      if (!(g.buttons & 1)) {
+        if (!down.dragged) clickSword(canAct() ? deckPoint({ x, y }) : null);
+        g.primary = null;
+        canvas.classList.remove('orbiting');
+      }
+    }
+    g.x = x;
+    g.y = y;
+    if (!(g.buttons & 3)) releaseGesture();
+  }
+  for (const surface of [canvas, flatCanvas]) {
+    for (const type of ['pointerdown', 'pointermove', 'pointerup'])
+      surface.addEventListener(type, worldPointer);
+    surface.addEventListener('pointercancel', (e) => {
+      if (gesture?.id === e.pointerId && gesture.surface === surface) releaseGesture();
+    });
+    surface.addEventListener('lostpointercapture', (e) => {
+      if (gesture?.id !== e.pointerId || gesture.surface !== surface) return;
+      if (e.pointerType === 'mouse' && e.buttons & 3 && document.hasFocus()) {
+        try {
+          surface.setPointerCapture(e.pointerId);
+          return;
+        } catch {
+          /* Released outside the window. */
+        }
+      }
+      releaseGesture();
+    });
+    surface.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+  $('dialog').addEventListener('click', () => {
+    if (!panel) {
+      tap(4, 'dialog');
+      activeCanvas().focus({ preventScroll: true });
+    }
+  });
+  // These buttons are stable throughout a hold, even when the artifact changes mode.
+  for (const relic of relics) {
+    const slot = document.createElement('button');
+    slot.type = 'button';
+    slot.className = 'slot';
+    slot.dataset.btn = relic.button;
+    slot.hidden = true;
+    slot.innerHTML =
+      '<canvas aria-hidden="true"></canvas><kbd>' + relic.key + '</kbd><span class="slot-caption"></span>';
+    $('loadout').append(slot);
+    slot.addEventListener('click', (event) => {
+      if (!panel && event.detail === 0) tap(relic.button, 'accessible-slot');
+    });
+  }
+  for (const el of document.querySelectorAll('[data-btn]')) {
+    const i = Number(el.dataset.btn);
+    el.addEventListener('pointerdown', (e) => {
+      if (panel || e.button !== 0) return;
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      if (i <= 4) {
+        navigation.cancel();
+        pendingStrike = null;
+      }
+      setInput(i, e.pointerId, true);
+      el.classList.add('held');
+      hintUntil = 0;
+    });
+    const release = (e) => {
+      setInput(i, e.pointerId, false);
+      el.classList.toggle('held', inputs[i].sources.size > 0);
+    };
+    el.addEventListener('pointerup', release);
+    el.addEventListener('pointercancel', release);
+    el.addEventListener('lostpointercapture', release);
+  }
+  window.addEventListener('keydown', (e) => {
+    if (fatal || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.code === 'Escape') {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (panel) panelBack();
+        else if (frame?.level && !frame.nativeScreen) buildPanel('pause');
+      }
+      return;
+    }
+    if (e.code === 'KeyN' && (!panel || panel === 'pause')) {
+      e.preventDefault();
+      if (!e.repeat) nextCheckpoint();
+      return;
+    }
+    if (e.code === 'KeyV' && !panel && !frame.nativeScreen) {
+      e.preventDefault();
+      if (!e.repeat) switchView();
+      return;
+    }
+    if (panel) {
+      if (e.code === 'Tab') {
+        const choices = modal.querySelectorAll('button:not([hidden]),summary'),
+          first = choices[0],
+          last = choices[choices.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+      return;
+    }
+    const i = keys[e.code];
+    if (i !== undefined) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (i <= 4) {
+          navigation.cancel();
+          pendingStrike = null;
+        }
+        setInput(i, e.code, true);
+      }
+      hintUntil = 0;
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (keys[e.code] !== undefined) setInput(keys[e.code], e.code, false);
+  });
+  window.addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      resetInput();
+      if (!panel && !fatal && frame?.level && !frame.nativeScreen) buildPanel('pause');
+    }
+    audio.setPaused(document.hidden || !!panel);
+  });
+  function fail(error) {
+    fatal = true;
+    console.error(error);
+    resetInput();
+    audio.setPaused(true);
+    modal.hidden = true;
+    $('error').hidden = false;
+    $('error').textContent = 'The game could not start. ' + error.message;
+  }
+  function tick(time) {
+    try {
+      if (!panel) {
+        accumulator += Math.min(lastTime ? time - lastTime : 0, 85);
+        while (accumulator >= 1000 / 60) {
+          accumulator -= 1000 / 60;
+          if (simulate()) break;
+        }
+        updateHud(time);
+      }
+      if (!panel || needsDraw) {
+        if (frame.nativeScreen || flat) original.draw(frame);
+        else if (frame.level) renderer.draw(frame);
+        needsDraw = false;
+      }
+      lastTime = time;
+      requestAnimationFrame(tick);
+    } catch (error) {
+      fail(error);
+    }
+  }
+  try {
+    renderer = window.createVoxelRenderer(canvas);
+    renderer.setLavaStyle(lavaStyle);
+    beginGame();
+    requestAnimationFrame(tick);
+  } catch (error) {
+    fail(error);
+  }
+})();

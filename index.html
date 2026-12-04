@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#100c1c" />
+    <title>Mad Physicist</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main id="game" aria-label="Mad Physicist" data-pixel>
+      <canvas id="world" tabindex="-1" aria-label="3D game view" hidden></canvas>
+      <canvas id="original" tabindex="-1" aria-label="Mad Physicist title screen"></canvas>
+      <div id="titleChoices" aria-label="Title menu" hidden>
+        <button type="button" data-title-choice="start" aria-label="Start game"></button>
+        <button type="button" data-title-choice="credits" aria-label="Credits"></button>
+      </div>
+
+      <div class="status-row" id="statusBar" hidden>
+        <div class="hud framed" id="hud" aria-label="Student status">
+          <canvas class="portrait" data-sprite="256" data-key="6" aria-hidden="true"></canvas>
+          <div class="vitals">
+            <div class="hp-text"><span>TRUTH</span><b id="healthNum">50 / 100</b></div>
+            <canvas
+              id="healthMeter"
+              class="meter"
+              width="62"
+              height="5"
+              role="meter"
+              aria-label="Truth"
+              aria-valuemin="0"
+            ></canvas>
+          </div>
+          <span id="inventory" hidden
+            ><canvas
+              data-sprite="208"
+              data-width="1"
+              data-height="1"
+              data-key="14"
+              aria-hidden="true"
+            ></canvas
+            ><b id="keys">0</b></span
+          >
+        </div>
+        <div id="location" class="location" aria-live="polite"></div>
+        <div id="boss" class="boss framed" hidden>
+          <span>TRINITY</span>
+          <canvas
+            id="bossMeter"
+            class="meter"
+            width="100"
+            height="5"
+            role="meter"
+            aria-label="Trinity health"
+            aria-valuemin="0"
+          ></canvas>
+        </div>
+        <button id="pause" class="pause-icon framed" type="button" aria-label="Pause game">
+          <span data-pixel-icon="pause" aria-hidden="true"></span>
+        </button>
+      </div>
+      <div id="loadout" class="loadout" aria-label="Equipped artifacts" hidden></div>
+      <div id="hint" class="hint" hidden>
+        <span>RMB Walk</span><span>LMB Strike</span><span>Drag Orbit</span>
+      </div>
+
+      <section class="touch" id="touch" aria-label="Touch controls" hidden>
+        <div class="dpad">
+          <button data-btn="0" aria-label="Move up"><span data-pixel-icon="up"></span></button>
+          <button data-btn="2" aria-label="Move left"><span data-pixel-icon="left"></span></button>
+          <button data-btn="1" aria-label="Move down"><span data-pixel-icon="down"></span></button>
+          <button data-btn="3" aria-label="Move right"><span data-pixel-icon="right"></span></button>
+        </div>
+        <div class="facekeys">
+          <button data-btn="6" aria-label="Gravity artifact" hidden>A</button>
+          <button data-btn="7" aria-label="Time artifact" hidden>S</button>
+          <button data-btn="5" aria-label="Heat artifact" hidden>X</button>
+          <button data-btn="4" aria-label="Swing sword or advance dialogue">Z</button>
+        </div>
+      </section>
+      <button id="dialog" class="dialog framed" hidden>
+        <canvas id="speakerPortrait" class="portrait" aria-hidden="true"></canvas>
+        <span class="speech"><strong id="speaker"></strong><span id="dialogLine"></span></span>
+        <span id="advance" data-pixel-icon="right" aria-hidden="true"></span>
+      </button>
+      <div id="modal" class="veil" hidden>
+        <section class="panel framed" role="dialog" aria-modal="true" aria-labelledby="panelTitle">
+          <div class="panel-head">
+            <h1 id="panelTitle"></h1>
+            <button type="button" id="closePanel" aria-label="Close">
+              <span data-pixel-icon="close"></span>
+            </button>
+          </div>
+          <div id="panelBody"></div>
+        </section>
+      </div>
+      <div id="error" class="error" role="alert" hidden></div>
+    </main>
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/fengari.js"></script>
+    <script src="cartridge.js"></script>
+    <script src="runtime.js"></script>
+    <script src="voxel-art.js"></script>
+    <script src="pixel-look.js?v=pixel-cutaway"></script>
+    <script src="renderer.js?v=soft-cutaway"></script>
+    <script src="original-view.js"></script>
+    <script src="audio.js"></script>
+    <script src="art.js"></script>
+    <script src="bitmap-font.js"></script>
+    <script src="navigation.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>

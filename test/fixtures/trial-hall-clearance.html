@@ -1,0 +1,273 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>Trial hall foreground wall regression</title>
+<style>
+  body {
+    color: #cad6ce;
+    background: #151924;
+    font: 16px monospace;
+  }
+  canvas {
+    width: 960px;
+    height: 540px;
+  }
+</style>
+<pre id="result">Running…</pre>
+<canvas id="world"></canvas>
+<script src="../../vendor/three.min.js"></script>
+<script src="../../vendor/fengari.js"></script>
+<script src="../../cartridge.js"></script>
+<script src="../../runtime.js"></script>
+<script src="../../voxel-art.js"></script>
+<script src="../../pixel-look.js"></script>
+<script src="../../renderer.js"></script>
+<script>
+  // Open directly in a WebGL2 browser to inspect the actual GPU result.
+  try {
+    const check = (condition, message) => {
+      if (!condition) throw Error(message);
+    };
+    const NativeRenderer = THREE.WebGLRenderer;
+    let gpu,
+      scene,
+      camera,
+      omit = [];
+    THREE.WebGLRenderer = class extends NativeRenderer {
+      constructor(options) {
+        super(options);
+        gpu = this;
+        const render = this.render.bind(this);
+        this.render = (s, c) => {
+          const hidden = [];
+          if (!s.overrideMaterial && c.layers.mask & 1 && s.children.some((o) => o.isGroup)) {
+            scene = s;
+            camera = c;
+            // Preserve the real feature-depth mask; toggle only the final color contribution.
+            for (const o of omit)
+              if (o.visible) {
+                o.visible = false;
+                hidden.push(o);
+              }
+          }
+          render(s, c);
+          for (const o of hidden) o.visible = true;
+        };
+      }
+    };
+    const cart = window.MadCartridge;
+    const original = cart.lua;
+    const view = createVoxelRenderer(document.getElementById('world'));
+    function room(id) {
+      cart.lua =
+        original +
+        '\nlocal play=TIC; local boot=true; function TIC() ' +
+        'if boot then boot=false; gs=2; pl.cleared[8]=true; loadLevel(' +
+        id +
+        ') end; play() end';
+      try {
+        return createGameRuntime();
+      } finally {
+        cart.lua = original;
+      }
+    }
+    const game = room(7);
+    let frame = game.frame([]);
+    for (let i = 0; i < 51; i++) frame = game.frame([false, true]);
+    check(
+      frame.player.x === 112 && frame.player.y === 171,
+      'The native player must walk down the blue hub corridor'
+    );
+    view.draw(frame);
+    const trial = frame;
+    const floor = scene.children.find(
+      (g) => g.isGroup && g.children.some((m) => m.geometry?.userData.gateRuns)
+    );
+    check(floor, 'Missing real terrain mesh');
+    const x = (frame.player.x + 8) / 8,
+      z = (frame.player.y + 8) / 8;
+    const probe = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.25, 2.25),
+      new THREE.MeshBasicMaterial({ color: 0xff00ce, side: THREE.DoubleSide, depthWrite: false })
+    );
+    probe.rotation.x = -Math.PI / 2;
+    probe.position.set(x, 0.085, z);
+    probe.renderOrder = 4;
+    scene.add(probe);
+    gpu.shadowMap.autoUpdate = false;
+    function pixels(hidden) {
+      omit = hidden;
+      view.draw(frame);
+      const gl = gpu.getContext(),
+        w = gl.drawingBufferWidth,
+        h = gl.drawingBufferHeight;
+      const rgba = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+      return rgba;
+    }
+    function changed(a, b) {
+      let count = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (a[i] !== b[i] || a[i + 1] !== b[i + 1] || a[i + 2] !== b[i + 2]) count++;
+      }
+      return count;
+    }
+    let yaw = Math.atan2(10.7, 18.5),
+      pitch = Math.atan2(20.1, Math.hypot(10.7, 18.5));
+    for (const side of [-Math.PI / 2, Math.PI / 2]) {
+      const low = 0.15 * Math.PI;
+      view.orbit((yaw - side) / 0.007, (low - pitch) / 0.005);
+      yaw = side;
+      pitch = low;
+      const boots = new THREE.Vector3(x, 0.08, z);
+      const ndc = boots.clone().project(camera),
+        ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      const hit = ray.intersectObjects(floor.children, false)[0];
+      const inside = hit.point.clone().addScaledVector(ray.ray.direction, 0.001);
+      const tile =
+        frame.map.tiles[(frame.map.y + Math.floor(inside.z)) * 240 + frame.map.x + Math.floor(inside.x)];
+      check(
+        tile === 83 && hit.distance < ray.ray.origin.distanceTo(boots),
+        'A real foreground pier must occlude the boots'
+      );
+      const visible = changed(pixels([probe]), pixels([]));
+      const unobstructed = changed(pixels([floor, probe]), pixels([floor]));
+      check(
+        unobstructed > 50 && visible >= unobstructed * 0.8,
+        'A floating player silhouette is insufficient: visible floor ' + visible + '/' + unobstructed
+      );
+      // The next pier bank is in view but has no student behind it. It must remain a wall.
+      probe.position.z = z + 8;
+      const farVisible = changed(pixels([probe]), pixels([]));
+      const farUnblocked = changed(pixels([floor, probe]), pixels([floor]));
+      check(
+        farUnblocked > 50 && farVisible < farUnblocked * 0.35,
+        'An unrelated pier must remain opaque: visible floor ' + farVisible + '/' + farUnblocked
+      );
+      probe.position.z = z;
+      omit = [];
+    }
+    scene.remove(probe);
+    probe.geometry.dispose();
+    probe.material.dispose();
+
+    // Read the displayed colors so both a binary checkerboard and a continuous blur can be detected.
+    const body = new THREE.Vector3(x, 0.85, z);
+    const direction = camera.getWorldDirection(new THREE.Vector3());
+    const size = gpu.getDrawingBufferSize(new THREE.Vector2());
+    const center = body.clone().project(camera);
+    const scale = size.y / (camera.top - camera.bottom);
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), floor.children[0].material);
+    panel.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
+    for (const name of ['pane', 'lavaShore', 'fixture']) {
+      panel.geometry.setAttribute(name, new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
+    }
+    const backing = new THREE.Mesh(panel.geometry, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    for (const o of [panel, backing]) o.quaternion.copy(camera.quaternion);
+    // Uniform swatches isolate the transparency ramp from nearby enemies and patterned terrain.
+    const scenery = scene.children.filter((o) => o.isGroup || o.isMesh);
+    scene.remove(...scenery);
+    scene.add(panel, backing);
+    backing.position.copy(body).addScaledVector(direction, 5);
+    panel.position.copy(body).addScaledVector(direction, -8);
+    const foreground = pixels([]);
+    panel.visible = false;
+    const background = pixels([]);
+    panel.visible = true;
+    panel.position.copy(body).addScaledVector(direction, 3);
+    const rear = pixels([]);
+    function redAt(image, radius, angle) {
+      const col = Math.floor((1 + center.x) * size.x / 2 + radius * scale * Math.cos(angle));
+      const row = Math.floor((1 + center.y) * size.y / 2 + radius * scale * Math.sin(angle));
+      return image[4 * (row * size.x + col)];
+    }
+    const dark = redAt(rear, 3.5, 0), light = redAt(background, 0, 0);
+    check(light - dark > 150, 'The white backing must contrast with the black hull panel');
+    const halfRadii = [];
+    const fadeShades = new Set();
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      const ramp = [];
+      for (let pixel = 0; pixel <= 3.5 * scale; pixel++) {
+        const radius = pixel / scale;
+        check(redAt(rear, radius, angle) === dark, 'A wall behind the student must remain opaque');
+        ramp.push((redAt(foreground, radius, angle) - dark) / (light - dark));
+      }
+      check(ramp[0] > 0.95 && ramp.at(-1) < 0.05, 'The opening must have a clear center and solid exterior');
+      const midtones = ramp.filter((t) => t > 0.05 && t < 0.95);
+      check(
+        midtones.length >= 0.4 * scale && new Set(midtones).size >= 3,
+        'The wall needs several visible intermediate shades in direction ' + i
+      );
+      for (const shade of midtones) fadeShades.add(shade);
+      // Adjacent inks may interleave at a band's edge as the wall becomes opaque.
+      const bands = [...new Set(ramp)].sort((a, b) => a - b);
+      let lowestBand = bands.length - 1;
+      for (const shade of ramp) {
+        const band = bands.indexOf(shade);
+        check(band <= lowestBand + 1, 'A radial band must only interleave with its immediate neighbor');
+        lowestBand = Math.min(lowestBand, band);
+      }
+      halfRadii.push(ramp.findIndex((t) => t < 0.5));
+    }
+    check(
+      fadeShades.size <= 7,
+      'The circular fade must share a short pixel-art ramp across directions. Midtones found: ' + fadeShades.size
+    );
+    check(
+      Math.max(...halfRadii) - Math.min(...halfRadii) <= 3,
+      'Half-opacity must occur at the same screen radius on axes and diagonals: ' + halfRadii
+    );
+    scene.remove(panel, backing);
+    scene.add(...scenery);
+    panel.geometry.dispose();
+    backing.material.dispose();
+    function height(tx, tz, u = 3.5 / 8, v = 3.5 / 8) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(tx + u, 5, tz + v), new THREE.Vector3(0, -1, 0));
+      return ray.intersectObjects(floor.children, false)[0].point.y;
+    }
+    frame = room(1).frame([]);
+    view.draw(frame);
+    const underPost = new THREE.Raycaster(new THREE.Vector3(16.5, 0.1, 11.5), new THREE.Vector3(0, -1, 0));
+    const deckHit = underPost.intersectObjects(floor.children, false)[0];
+    check(
+      deckHit && Math.abs(deckHit.point.y) < 0.0001,
+      'Seeing through the classroom doorpost must reveal its deck, not empty space'
+    );
+    check(
+      frame.map.tiles[4 * 240 + 10] === 37 && frame.map.tiles[4 * 240 + 11] === 38,
+      'Wrong original console tiles'
+    );
+    check(
+      height(10, 4) < 0.04 && height(11, 4) > 0.9,
+      'The painted passable console must stay flat beside its solid neighbor'
+    );
+    frame = room(6).frame([]);
+    view.draw(frame);
+    for (const [tx, tz, id] of [
+      [12, 8, 182],
+      [14, 8, 164]
+    ]) {
+      check(
+        frame.map.tiles[(tz + frame.map.y) * 240 + tx + frame.map.x] === id,
+        'Wrong original hazard strip'
+      );
+      for (let i = 0; i < 8; i++)
+        for (let j = 0; j < 8; j++)
+          check(
+            height(tx, tz, (i + 0.5) / 8, (j + 0.5) / 8) < 0.04,
+            'A traversable strip must remain below the student soles'
+          );
+    }
+    check(height(12, 6) > 1, 'The solid emitter should retain its height');
+    gpu.shadowMap.autoUpdate = true;
+    frame = trial;
+    view.draw(frame);
+    view.orbit(Math.PI / 0.007, 0);
+    document.getElementById('result').textContent =
+      'PASS: visible hub deck, circular foreground fade, solid rear wall, passable panel and thermal strips';
+  } catch (error) {
+    document.getElementById('result').textContent = 'FAIL: ' + error.message;
+    console.error(error);
+  }
+</script>

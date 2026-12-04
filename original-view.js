@@ -1,0 +1,248 @@
+// The TIC-80 world framebuffer. All coordinates come from the same cartridge draw
+// calls used by the 3D view, including camera offsets, shakes and held weapons.
+(() => {
+  const WIDTH = 240,
+    HEIGHT = 136,
+    TILE = 8;
+  const hiddenMarkers = new Set([
+    208, 224, 225, 226, 227, 228, 240, 241, 242, 243, 244, 245, 144, 197, 213, 176, 177
+  ]);
+
+  // Six rows per printable ASCII glyph, regular then small. TIC-80 0.70.6 config.tic,
+  // copyright Vadim Grigoruk (MIT, see vendor/tic80-font.LICENSE).
+  const font = Uint8Array.from(
+    atob(
+      'AAAAAAAAMDAwADAAUFAAAAAAUPhQ+FAAeKBwKPAAiBAgQIgAQKBokGgAIEAAAAAAECAgIBAAQCAgIEAAIKhwqCAAACBwIAAAAAAAYCBAAABwAAAAAAAAYGAACBAgQIAAcNjoyHAAMHAwMHgA8BhwwPgA+BgwmHAAMHDQ+BAA+MDwGPAAcMDwyHAA+BgwYMAAcMhwyHAAcMh4CHAAYGAAYGAAYGAAYCBAECBAIBAAAHAAcAAAQCAQIEAAeBgwADAAcKi4gHAAcMjI+MgA8MjwyPAAcMjAyHAA8MjIyPAA+MDwwPgA+MDwwMAAeMDYyHgAyMj4yMgAeDAwMHgA+BgY2HAAyNDg0MgAwMDAwPgA2Pj4qIgAyOj42MgAcMjIyHAA8MjI8MAAcMjIyHAI8MjI8MgAeOBwOPAAeDAwMDAAyMjIyHAAyMjIcCAAiKj4+NgAyMhwyMgAaGh4MDAA+DBgwPgAMCAgIDAAgEAgEAgAYCAgIGAAIFCIAAAAAAAAAHgAQCAAAAAAAHiYmHgAwPDIyPAAAHjg4HgAGHiYmHgAAHDY4HAAOGD4YGAAAHCY+BhwwPDIyMgAMAAwMDAAGAAYGJhwwMjwyMgAYGBgYDgAAND4qKgAAPDIyMgAAHDIyHAAAPDIyPDAAHiYmHgYAPDIwMAAAHjgOPAAYPhgYDgAAMjIyHAAAMjIcCAAAIio+NgAANhwcNgAAJiYeBhwAPgwYPgAMCBgIDAAICAgICAAYCAwIGAAAChQAAAAAAAAAAAAQEBAAEAAoKAAAAAAoOCg4KAAYMBgwEAAgCBAgCAAwMDgoGAAQEAAAAAAIEBAQCAAgEBAQIAAAKBAoAAAAEDgQAAAAAAAAECAAADgAAAAAAAAAEAAACBAgAAAYKCgoMAAQMBAQOAAwCBAgOAAwCBAIMAAoKDgICAA4IDAIMAAYIDgoOAA4CBAgIAA4KDgoOAA4KDgICAAAEAAQAAAAEAAQIAAIECAQCAAAOAA4AAAgEAgQIAA4CBAAEAAYKDggGAAQKDgoKAAwKDAoMAAYICAgGAAwKCgoMAA4IDAgOAA4IDAgIAAYIDgoGAAoKDgoKAA4EBAQOAAICAgoEAAoKDAoKAAgICAgOAA4OCgoKAAwKCgoKAAQKCgoEAAwKDAgIAAQKCg4GAAwKDgwKAAYIBAIMAA4EBAQEAAoKCgoGAAoKCgQEAAoKCg4OAAoKBAoKAAoKBAQEAA4CBAgOAAYEBAQGAAAIBAIAAAwEBAQMAAQKAAAAAAAAAAAOAAQCAAAAAAAMBgoOAAgMCgoMAAAGCAgGAAIGCgoGAAAGCgwGAAIEDgQEAAAGCg4CBAgMCgoKAAQABAQEAAIAAgIKBAgKDAwKAAwEBAQOAAAODgoKAAAMCgoKAAAECgoEAAAMCgoMCAAGCgoGAgAGCAgIAAAGDAYMAAQOBAQCAAAKCgoGAAAKCg4EAAAKCg4OAAAKBAQKAAAKCgYCBAAOBgwOAAYEDAQGAAQEAAQEAAwEBgQMAAAGDAAAAA'
+    ),
+    (ch) => ch.charCodeAt(0)
+  );
+
+  // Equivalent to MadPhysicist.lua's redraw callback, for the foreground map only.
+  function remap(id, x, y, frame) {
+    const t = frame.tick;
+    if (hiddenMarkers.has(id)) return frame.level === 7 ? 248 : 255;
+    if (id === 16) return 16 + 16 * (Math.floor(t / 10) % 4);
+    if (id === 80) return 80 + (Math.floor(t / 10) % 3);
+    if (id === 171) return 171 + (Math.floor(t / 30) % 2);
+    if (id === 113) return 113 + 16 * (Math.floor(t / 15) % 2);
+    if (id === 128) return 128 - 16 * (Math.floor(t / 15) % 2);
+    if (id === 229) return 232;
+    if (id === 254) return y + 1 < HEIGHT ? frame.map.tiles[(y + 1) * WIDTH + x] : 0;
+    return id;
+  }
+
+  window.createOriginalView = function createOriginalView(canvas) {
+    canvas.width = WIDTH;
+    canvas.height = HEIGHT;
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const image = ctx.createImageData(WIDTH, HEIGHT);
+    const buffer = new Uint32Array(image.data.buffer);
+    const paletteBytes = new Uint8Array(16 * 4);
+    const { pixels, palette } = window.MadCartridge;
+    palette.forEach((hex, index) => {
+      const rgb = parseInt(hex.slice(1), 16);
+      paletteBytes.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 255], index * 4);
+    });
+    const colors = new Uint32Array(paletteBytes.buffer);
+
+    function pixel(x, y, color) {
+      if (x >= 0 && x < WIDTH && y >= 0 && y < HEIGHT) buffer[y * WIDTH + x] = colors[color & 15];
+    }
+    function rect(x, y, w, h, color) {
+      const left = Math.max(0, x),
+        right = Math.min(WIDTH, x + w);
+      if (left >= right) return;
+      const rgba = colors[color & 15];
+      for (let row = Math.max(0, y); row < Math.min(HEIGHT, y + h); row++) {
+        buffer.fill(rgba, row * WIDTH + left, row * WIDTH + right);
+      }
+    }
+    function tile(id, x, y, transparent, scale, flip) {
+      const size = TILE * scale;
+      if (id < 0 || id >= 512 || x >= WIDTH || x + size <= 0 || y >= HEIGHT || y + size <= 0) return;
+      const start = id * 64;
+      for (let py = 0; py < TILE; py++) {
+        const row = y + py * scale;
+        if (row >= HEIGHT || row + scale <= 0) continue;
+        const src = start + (flip & 2 ? 7 - py : py) * TILE;
+        for (let px = 0; px < TILE; px++) {
+          const col = x + px * scale;
+          if (col >= WIDTH || col + scale <= 0) continue;
+          const c = pixels[src + (flip & 1 ? 7 - px : px)];
+          if (c === transparent) continue;
+          if (scale === 1) buffer[row * WIDTH + col] = colors[c];
+          else rect(col, row, scale, scale, c);
+        }
+      }
+    }
+    function sprite(id, x, y, transparent = -1, scale = 1, flip = 0, rotation = 0, w = 1, h = 1) {
+      // The cartridge uses horizontal and vertical flips. Every sprite call has rotation zero.
+      for (let ty = 0; ty < h; ty++) {
+        for (let tx = 0; tx < w; tx++) {
+          const sourceX = flip & 1 ? w - 1 - tx : tx;
+          const sourceY = flip & 2 ? h - 1 - ty : ty;
+          tile(
+            id + sourceX + sourceY * 16,
+            x + tx * TILE * scale,
+            y + ty * TILE * scale,
+            transparent,
+            scale,
+            flip
+          );
+        }
+      }
+    }
+    function map(args, frame) {
+      const [mx, my, w, h, sx, sy, transparent, scale = 1] = args;
+      const size = TILE * scale;
+      // Only the foreground call supplies the ninth argument (the Lua redraw callback).
+      const useRemap = args.length > 8;
+      for (let row = 0; row < h; row++) {
+        const y = (((my + row) % HEIGHT) + HEIGHT) % HEIGHT;
+        for (let col = 0; col < w; col++) {
+          const x = (((mx + col) % WIDTH) + WIDTH) % WIDTH;
+          const id = frame.map.tiles[y * WIDTH + x];
+          tile(
+            useRemap ? remap(id, x, y, frame) : id,
+            sx + col * size,
+            sy + row * size,
+            transparent,
+            scale,
+            0
+          );
+        }
+      }
+    }
+    function line(x, y, x1, y1, c) {
+      const dx = Math.abs(x1 - x),
+        dy = Math.abs(y1 - y);
+      const sx = x < x1 ? 1 : -1,
+        sy = y < y1 ? 1 : -1;
+      let err = Math.trunc((dx > dy ? dx : -dy) / 2);
+      for (;;) {
+        pixel(x, y, c);
+        if (x === x1 && y === y1) break;
+        const e = err;
+        if (e > -dx) {
+          err -= dy;
+          x += sx;
+        }
+        if (e < dy) {
+          err += dx;
+          y += sy;
+        }
+      }
+    }
+    function circle(cx, cy, radius, c, fill) {
+      let x = -radius,
+        y = 0,
+        error = 2 - 2 * radius;
+      do {
+        if (fill) {
+          for (const [half, row] of [
+            [-x, cy + y],
+            [-x, cy - y],
+            [y, cy + x],
+            [y, cy - x]
+          ])
+            rect(cx - half, row, half * 2 + 1, 1, c);
+        } else {
+          pixel(cx - x, cy + y, c);
+          pixel(cx - y, cy - x, c);
+          pixel(cx + x, cy - y, c);
+          pixel(cx + y, cy + x, c);
+        }
+        const prev = error;
+        if (prev <= y) error += ++y * 2 + 1;
+        if (prev > x || error > y) error += ++x * 2 + 1;
+      } while (x < 0);
+    }
+
+    function print(value, x = 0, y = 0, color = 15, fixed = false, scale = 1, small = false) {
+      const width = small ? 4 : 6;
+      const startX = Math.trunc(x);
+      let cursor = startX;
+      y = Math.trunc(y);
+      scale = Math.trunc(scale);
+      color = Math.trunc(color);
+      if (scale <= 0) return;
+      for (const ch of String(value)) {
+        if (ch === '\n') {
+          cursor = startX;
+          y += 6 * scale;
+          continue;
+        }
+        const code = ch.charCodeAt(0);
+        const offset = ((code >= 32 && code <= 126 ? code - 32 : 0) + (small ? 95 : 0)) * 6;
+        let columns = 0;
+        for (let row = 0; row < 6; row++) columns |= font[offset + row];
+        let first = 0,
+          end = width;
+        // Lua treats even a numeric zero as true in the fixed-width argument.
+        const proportional = fixed === false || fixed === null;
+        if (proportional) {
+          while (first < end && !(columns & (128 >> first))) first++;
+          while (end > first && !(columns & (128 >> (end - 1)))) end--;
+        }
+        const origin = proportional ? cursor - first * scale : cursor + (8 - width) * (scale - 1);
+        for (let row = 0; row < 6; row++) {
+          const bits = font[offset + row];
+          for (let col = first; col < end; col++) {
+            if (bits & (128 >> col)) rect(origin + col * scale, y + row * scale, scale, scale, color);
+          }
+        }
+        cursor += (proportional ? (columns ? end - first + 1 : width - 2) : width) * scale;
+      }
+    }
+
+    function draw(frame) {
+      buffer.fill(colors[0]);
+      for (const command of frame.draws) {
+        // The game HUD lives in HTML. Title, credits and fullscreen story screens
+        // instead replay the complete cartridge draw list, including native text.
+        if (!frame.nativeScreen && command.layer !== 'world') continue;
+        if (command.op === 'print') {
+          print(...command.args);
+          continue;
+        }
+        const a = command.args.map(Math.trunc);
+        switch (command.op) {
+          case 'cls':
+            buffer.fill(colors[a[0] & 15]);
+            break;
+          case 'map':
+            map(a, frame);
+            break;
+          case 'spr':
+            sprite(...a);
+            break;
+          case 'pix':
+            pixel(...a);
+            break;
+          case 'line':
+            line(...a);
+            break;
+          case 'rect':
+            rect(...a);
+            break;
+          case 'rectb': {
+            const [x, y, w, h, c] = a;
+            rect(x, y, w, 1, c);
+            rect(x, y + h - 1, w, 1, c);
+            rect(x, y, 1, h, c);
+            rect(x + w - 1, y, 1, h, c);
+            break;
+          }
+          case 'circ':
+            circle(...a, true);
+            break;
+          case 'circb':
+            circle(...a, false);
+            break;
+        }
+      }
+      ctx.putImageData(image, 0, 0);
+    }
+    return { draw };
+  };
+})();
