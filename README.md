@@ -42,9 +42,9 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## GitHub Pages
 
-[在线游玩 Mad Physicist](https://sichaozhang1112.github.io/mad-physicist-pages/)。
+[在线游玩 Mad Physicist](https://sichaozhang1112.github.io/mad-physicist/)。
 
-游戏源代码保存在本仓库。更新线上版本时，将网页入口、样式、图标、运行脚本及第三方依赖同步到发布仓库的 `main` 根目录，并保留 `.nojekyll`。GitHub Pages 会在发布仓库收到推送后更新网站。[发布仓库](https://github.com/sichaozhang1112/mad-physicist-pages)
+游戏源代码保存在本仓库。更新线上版本时，将网页入口、样式、图标、运行脚本及第三方依赖同步到站点仓库 `main` 分支的 `mad-physicist/` 目录，并保留仓库根目录的 `.nojekyll`。推送后 GitHub Pages 会自动更新。[发布目录](https://github.com/sichaozhang1112/sichaozhang1112.github.io/tree/main/mad-physicist)
 
 ## 原作
 
