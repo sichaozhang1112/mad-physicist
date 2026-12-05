@@ -402,11 +402,14 @@ button:focus-visible,
 }
 #panelBody.controls dl {
   gap: 1rem 4rem;
-  margin: 2rem 0;
+  margin: 1rem 0;
   line-height: 1;
 }
 .controls .back {
-  margin-top: 1rem;
+  margin-top: 0;
+  padding-block: 0;
+  min-height: 40px;
+  line-height: 1;
 }
 .back {
   margin-top: 5rem;
