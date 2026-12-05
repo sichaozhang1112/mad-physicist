@@ -11,8 +11,8 @@ test('autoplay earns all three relics, clears the trials and defeats Trinity usi
   const scripts = Array.from(entry.matchAll(/<script src="([^"?]+)(?:\?[^"]*)?"><\/script>/g), (m) => m[1]);
   for (const file of scripts.filter(
     (f) =>
-      ['vendor/fengari.js', 'cartridge.js', 'runtime.js', 'navigation.js'].includes(f) ||
-      f.startsWith('autoplay')
+      ['vendor/fengari.js', 'src/game/cartridge.js', 'src/game/runtime.js', 'src/game/navigation.js'].includes(f) ||
+      f.startsWith('src/autoplay/')
   )) {
     // Load the browser builds in one realm for the thousands of native simulation ticks.
     const load = vm.compileFunction(

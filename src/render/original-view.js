@@ -31,7 +31,7 @@
     return id;
   }
 
-  window.createOriginalView = function createOriginalView(canvas, checkpointPad) {
+  window.createOriginalView = function createOriginalView(canvas, checkpointPad, useGameFloorArt = false) {
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -92,6 +92,49 @@
         }
       }
     }
+    function floorId(frame, index) {
+      if (index < 0) return 0;
+      const tiles = frame.map.tiles;
+      const id = tiles[index] === 254 ? (tiles[index + WIDTH] || 0) : tiles[index];
+      return window.floorArtId(id);
+    }
+    function drawFloor(id, x, y, sx, sy, scale, frame) {
+      const connected = (dx, dy) => floorId(frame, window.foregroundMapIndex(frame.level, x + dx, y + dy)) === id;
+      const left = connected(-1, 0), right = connected(1, 0), top = connected(0, -1), bottom = connected(0, 1);
+      tile(255, sx, sy, -1, scale, 0);
+      for (let py = 0; py < TILE; py++) {
+        for (let px = 0; px < TILE; px++) {
+          const side = Math.min(left ? TILE : px, right ? TILE : 7 - px);
+          const end = Math.min(top ? TILE : py, bottom ? TILE : 7 - py);
+          if (Math.min(side, end) === 0 || side + end <= 2) continue;
+          const gx = x * TILE + px, gy = y * TILE + py;
+          let ink;
+          if (id === 238) {
+            const glint = gy % 7 === 2 && (gx + 5 * Math.floor(gy / 4)) % 19 < 3;
+            ink = glint || (!top && py === 1) ? 15 : !bottom && py === 6 ? 5 : 3;
+          } else {
+            ink = (gx + 3 * gy) % 7 < 2 ? 12 : 2;
+          }
+          rect(sx + px * scale, sy + py * scale, scale, scale, ink);
+        }
+      }
+      if (id !== 80) return;
+      // The active rows of the two enemy-burn sprites form the three tufts of the cluster.
+      const pose = Math.floor(frame.tick / 30) % 2;
+      function tuft(u, v, w, h, phase) {
+        const start = (210 + phase) * 64;
+        for (let j = 0; j < h; j++) {
+          const row = 3 + Math.floor((j + 0.5) * 4 / h);
+          for (let i = 0; i < w; i++) {
+            const ink = pixels[start + row * TILE + Math.floor((i + 0.5) * TILE / w)];
+            if (ink) rect(sx + (u + i) * scale, sy + (v + j) * scale, scale, scale, ink);
+          }
+        }
+      }
+      tuft(1, 0, 6, 4, pose);
+      tuft(0, 3, 4, 3, 1 - pose);
+      tuft(4, 4, 4, 3, 1 - pose);
+    }
     function map(args, frame) {
       const [mx, my, w, h, sx, sy, transparent, scale = 1] = args;
       const size = TILE * scale;
@@ -105,6 +148,13 @@
             : y * WIDTH + (((mx + col) % WIDTH) + WIDTH) % WIDTH;
           if (index < 0) continue;
           const x = index % WIDTH, id = frame.map.tiles[index];
+          if (useRemap && useGameFloorArt) {
+            const material = floorId(frame, index);
+            if (material === 80 || material === 238) {
+              drawFloor(material, mx + col, my + row, sx + col * size, sy + row * size, scale, frame);
+              continue;
+            }
+          }
           const quadrant = useRemap && checkpointPad ? checkpointPad.quadrant(frame.map.tiles, x, y, id) : -1;
           if (quadrant >= 0) {
             const pixels = checkpointPad.tiles[quadrant];

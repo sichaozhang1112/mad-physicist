@@ -10,13 +10,13 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const context = vm.createContext({ console, atob, TextDecoder, TextEncoder });
 context.window = context;
-for (const file of ['vendor/fengari.js', 'cartridge.js', 'runtime.js', 'original-view.js']) {
+for (const file of ['vendor/fengari.js', 'src/game/cartridge.js', 'src/game/runtime.js', 'src/render/original-view.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
 }
 const cart = context.MadCartridge;
 const originalLua = cart.lua;
 
-function renderHash(fixture, checkpointPad) {
+function renderHash(fixture, checkpointPad, useGameFloorArt = false) {
   cart.lua = originalLua + '\n' + fixture;
   let frame;
   try {
@@ -32,7 +32,7 @@ function renderHash(fixture, checkpointPad) {
       bytes = image.data;
     }
   };
-  context.createOriginalView({ getContext: () => ctx }, checkpointPad).draw(frame);
+  context.createOriginalView({ getContext: () => ctx }, checkpointPad, useGameFloorArt).draw(frame);
   return createHash('sha256').update(bytes).digest('hex');
 }
 
@@ -79,4 +79,21 @@ test('the palace and the last trial each show starlight across their shared atla
     assert.equal(seam(level, mapLayers), expected,
       'only the active room should draw in front of the two stars');
   }
+});
+
+test('the playable top-down view joins butter patches and animates every painted fire tile with the cluster', () => {
+  // (197,22) is one of the nine prepainted final-frame fire tiles in Trial II.
+  assert.equal(cart.map[22 * 240 + 197], 82);
+  const sample = (id, tick, right, custom = true) => renderHash(`
+    gs=2; loadLevel(13); t=${tick};
+    function TIC() mset(197,22,${id}); mset(198,22,${right}); cls(0); map(197,22,1,1,0,0,1,1,redraw) end`,
+    context.checkpointPad, custom);
+  for (const tick of [0, 29, 30, 59]) {
+    assert.equal(sample(82, tick, 80), sample(80, tick, 82), 'painted and ignited tiles share the same burn pose and bank');
+  }
+  assert.equal(sample(82, 29, 255), sample(82, 0, 255));
+  assert.notEqual(sample(82, 30, 255), sample(82, 29, 255), 'the cluster changes pose after 30 ticks');
+  assert.notEqual(sample(82, 30, 255), sample(82, 30, 255, false), 'old static tile art must not leak into the playable view');
+  assert.notEqual(sample(238, 0, 238), sample(238, 0, 255), 'adjoining butter removes the bordering rim');
+  for (const id of [16, 17, 164, 166, 180, 182]) assert.equal(sample(id, 30, 255), sample(id, 30, 255, false));
 });

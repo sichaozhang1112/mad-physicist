@@ -5,7 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const context = { window: {} };
-vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'pixel-look.js'), 'utf8'), context);
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src/render/pixel-look.js'), 'utf8'), context);
 const grid = context.window.gamePixelGrid;
 
 test('halving both art axes keeps the same viewport and gives the HUD an integer pixel pitch', () => {

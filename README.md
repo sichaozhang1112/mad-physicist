@@ -1,55 +1,82 @@
-# 疯狂物理学家 · Mad Physicist
+# Mad Physicist
 
-基于 PEANUX Studio 2019 年原作《Mad Physicist》的网页版 v1.10，共 16 个区域。进入游戏后会播放原作标题音乐。点击原版标题上的 start game 后，按任意键或点击画面即可翻到下一页。翻完三页入学序章，就会进入牛顿的课堂。黄色向导在学生右侧，第一把钥匙在出生点北侧。
+[Play the game](https://sichaozhang1112.github.io/mad-physicist/)
 
-## 本地游玩
+A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The title music and three-page opening lead into Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
 
-在支持 WebGL 的桌面浏览器中直接打开 `index.html`。脚本、音频数据和渲染库都随项目提供，无需安装或联网。也可以在本目录启动静态服务器，然后访问 <http://127.0.0.1:8765/>。
+## Play locally
+
+Open `index.html` in a browser that supports WebGL. All scripts, graphics, music data and libraries are included, so the game also works offline. To serve it over HTTP, run the following command from the repository root and open [the local game](http://127.0.0.1:8765/).
 
 ```sh
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-## 操作
+## Controls
 
-| 操作 | 效果 |
+On the title screen, use the up and down arrows to highlight **Start game** or **Credits**. Press **Space**, **Enter** or **Z** to confirm, or click the option. During the opening, press any key or click to turn one page. Press **A** to return from the credits.
+
+| Input | Action |
 | --- | --- |
-| 右键单击地面 | 设置目的地。学生会避开障碍，走到可到达的位置。 |
-| 左键单击 | 朝点击的位置转身并挥剑。在标题和对白中用于选择、显示全文或翻页。 |
-| 按住左键拖动 | 环绕学生旋转镜头。拖动结束后松手即可。 |
-| 点按 / 长按圣物图标 | 点击施放，按住约半秒切换模式。 |
-| 方向键 | 手动移动，可斜行；接管正在执行的鼠标路线。 |
-| Z | 挥动真理之剑，或推进对话。 |
-| A / S / X | 牛顿引力 / 伽利略时间 / 开尔文热力。 |
-| V | 在三维与原版俯视之间切换。 |
-| Esc | 暂停或继续。 |
+| Arrow keys | Walk in eight directions. Takes over from a mouse destination. |
+| Right-click the floor | Walk to the nearest reachable point, navigating around obstacles. |
+| Z or left click | Swing the Sword of Truth or advance a conversation. Clicking in the world turns the student toward the target before the strike. |
+| Left-drag | Orbit the camera around the student. |
+| A / S / X | Use Newton’s gravity, Galileo’s time or Kelvin’s thermal artifact. |
+| Tap or hold an artifact icon | Tap to cast. Hold for about half a second to switch modes. |
+| V | Switch between the voxel and top-down views. |
+| Esc | Pause or resume. |
 
-走近导师、读完对话即可获得圣物。触屏方向键和动作键直接叠在游戏画面内。宽屏下 Trinity 的血条与学生状态栏顶边对齐，窄屏下与技能栏底边对齐。[最终战画面](previews/trinity-hud.png)
+Talk to each teacher to earn their artifact. Touch controls sit directly over the play area. In the final battle, Trinity’s health bar aligns with the student’s status bar on wide screens and with the equipment row on narrow screens. [Final battle HUD](previews/trinity-hud.png)
 
-胜利后，等结束语显示完整，按任意键或点击屏幕上的继续提示即可进入制作名单。重新开始会回到原版标题。
+After victory, the epilogue stays on screen. Once the full line appears, press any key or select the on-screen prompt to open the credits. Restarting the game returns to the original title screen.
 
-[原版标题实机画面](previews/title.png) · [首关俯视与三维同帧对照](previews/same-frame.png) · [学生步态实机动图](previews/walk.webp) · [衣背修正对照](previews/coat.png)
+## Map and artwork
 
-## 地图与画面
+The original Lua cartridge runs in Fengari and controls movement, collisions, item drops, combat, room progression and both endings. The two views share the same live map, actors and items. The top-down view follows the cartridge’s drawing order on a 240×136 framebuffer. Each tile in the voxel world corresponds to an 8×8-pixel tile in the original.
 
-地火和火闸使用 C 款簇焰，每簇由三朵大小不同的火苗组成，沿用敌人被热弹点燃时的两帧动画。[三款火焰实机对照](previews/fire-styles.webp)
+Floor markings, low grates, consoles, windows, pillars and doors retain their map positions. The trial hall, its three portals and the final arena share a palace surrounded by stars. The freight shutters roll up into their housings when unlocked. Fences stop the student, but gravity can pull keys through them. Electric barriers stun on contact. Orbit the camera to see the student or an item hidden by a wall or closed door.
 
-原卡带的 Lua 在 Fengari 中运行，负责移动、碰撞、掉落、战斗、区域进度和两种结局。两种视角共享当前帧的角色、物品和地块状态。三维地形每格对应原图 8×8 像素，保留原格的材质、开孔和坐标，按图块用途区分地板标线、低矮格栅、齐腰的控制台、窗台、支柱和舱门。试炼大厅、三座传送门和最终战场共用一座独立宫殿，外墙四周是星空。压力门统一使用 D3 货运卷闸，解锁后闸片升入滚筒，脚下露出周围的普通甲板。金属栅栏能挡住角色，引力仍可将钥匙拉过栏杆。蓝色电弧墙会使接触者眩晕。墙、门柱和关闭的货闸会遮住后面的角色和道具，按住鼠标左键拖动可以绕到另一侧查看。碰撞和触发仍由原作 Lua 管理。原版俯视按卡带的绘制顺序还原 240×136 的世界画面。
+Heat ignites connected butter tiles. Floor fire and fire gates use clusters of three flames at different sizes, animated with the same two frames as an enemy hit by a thermal shot. [Fire styles in motion](previews/fire-styles.webp)
 
-三维人物和道具以原精灵为依据塑形，采样成带有颜色和法线的表面点。WebGL 将这些点绘制为带高斯权重的像素点，经过光照、深度遮挡和有限色板处理。三维画面按旧版横纵各一半的分辨率绘制，再以最近邻方式放大；菜单、文本、图标与三维画面共用像素网格。地形使用带卡带纹理的网格。渲染方式参考 [Ink Studio](https://github.com/siliconjungle/shapeshift-labs-ink-studio)。
+Characters and items are sculpted from their original sprites and sampled as colored points with surface normals. WebGL renders the points with Gaussian weights, lighting and depth, then resolves the image to a limited palette. Terrain meshes use cartridge textures. The world and HUD share a pixel grid and are scaled with nearest-neighbor sampling. [Rendering reference](https://github.com/siliconjungle/shapeshift-labs-ink-studio)
 
-在安装了 Node.js 的环境中运行 `node --test` 可核对地图。测试以从原卡带单独取得的数据为基准，检查各区域初始化后的地图字节、物品和角色的类别、关卡代码、坐标及尺寸。
+[Title screen](previews/title.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `index.html` | Entry point for local play and GitHub Pages |
+| `src/app.js` | Browser input, menus and the game loop |
+| `src/game/` | Bundled v1.10 cartridge, runtime adapter, audio and navigation |
+| `src/render/` | Voxel geometry, materials, palette and top-down rendering |
+| `src/ui/` | Sprite icons and bitmap text |
+| `src/autoplay/` | Automated movement, combat and room strategies |
+| `assets/` | Interface stylesheet and site icon |
+| `previews/` | Screenshots and animations |
+| `test/` | Regression tests and browser fixtures |
+| `vendor/` | Bundled libraries and their licenses |
+
+## Tests
+
+Run `node --test` from the repository root. The suite checks map bytes, placements, trigger behavior and reference frames against the original web release. It also exercises input, terrain rendering and a complete playthrough.
 
 ## GitHub Pages
 
-[在线游玩 Mad Physicist](https://sichaozhang1112.github.io/mad-physicist/)。
+The source lives in this repository. To update the public site, publish the entry page and its referenced assets to `mad-physicist/` on the site repository’s `main` branch. Preserve relative paths and the site repository’s root `.nojekyll` file. GitHub Pages deploys on push. [Published game directory](https://github.com/sichaozhang1112/sichaozhang1112.github.io/tree/main/mad-physicist)
 
-游戏源代码保存在本仓库。更新线上版本时，将网页入口、样式、图标、运行脚本及第三方依赖同步到站点仓库 `main` 分支的 `mad-physicist/` 目录，并保留仓库根目录的 `.nojekyll`。推送后 GitHub Pages 会自动更新。[发布目录](https://github.com/sichaozhang1112/sichaozhang1112.github.io/tree/main/mad-physicist)
+## Original credits
 
-## 原作
+| Role | Credits |
+| --- | --- |
+| Programming | RATTAR, Playground |
+| Visual art | Hustree, M! |
+| Producer | GANAH |
+| Game design | Roku, Timechaser, GANAH |
+| Sound | Roku, Playground |
+| Music | Roku |
 
-程序 RATTAR、Playground。美术 Hustree、M!。制作人 GANAH。游戏设计 Roku、Timechaser、GANAH。音效 Roku、Playground，音乐 Roku。[机核页面](https://www.gcores.com/games/107345) · [TIC-80 卡带 948](https://tic80.com/play?cart=948)
+The map, sprites, audio and Lua are from the original v1.10 web release. [Original web game](https://tinyrattar.github.io/MadPhysicist.github.io/) · [Gcores](https://www.gcores.com/games/107345) · [TIC-80 cartridge 948](https://tic80.com/play?cart=948)
 
-地图、精灵、音频和 Lua 取自网页原作内嵌的 v1.10 游戏数据。[原作网页版](https://tinyrattar.github.io/MadPhysicist.github.io/)
-
-Three.js、Fengari 和对应许可证位于 `vendor/`。
+Three.js, Fengari and their license notices are included in `vendor/`, along with the TIC-80 font license.

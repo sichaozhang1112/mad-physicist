@@ -11,9 +11,9 @@ function load(context, name) {
 function sandbox(native = false) {
   const context = vm.createContext({ console, atob });
   context.window = context;
-  if (native) for (const source of ['vendor/fengari.js', 'cartridge.js']) load(context, source);
-  load(context, 'runtime.js');
-  load(context, 'navigation.js');
+  if (native) for (const source of ['vendor/fengari.js', 'src/game/cartridge.js']) load(context, source);
+  load(context, 'src/game/runtime.js');
+  load(context, 'src/game/navigation.js');
   return context;
 }
 

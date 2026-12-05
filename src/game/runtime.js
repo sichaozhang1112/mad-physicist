@@ -1,6 +1,9 @@
 // The cartridge owns simulation and progression. This adapter supplies the TIC-80
 // calls it uses and presents its world state to the 3D renderer in cartridge pixels.
 (() => {
+  // Some rooms store an animation frame directly in the map. All three depict burning floor.
+  window.floorArtId = (id) => id === 81 || id === 82 ? 80 : id;
+
   // Each exit is a 2x2 assembly. Its lower tiles also appear as ordinary decking.
   window.checkpointPad = {
     quadrant(tiles, x, y, id) {

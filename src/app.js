@@ -4,7 +4,7 @@
   const flatCanvas = $('original');
   const modal = $('modal');
   const audio = window.createGameAudio();
-  const original = window.createOriginalView(flatCanvas, window.checkpointPad);
+  const original = window.createOriginalView(flatCanvas, window.checkpointPad, true);
   const navigation = window.createMouseNavigation();
   let autoPlayer = null;
   let storyConfirmed = false;
@@ -229,9 +229,9 @@
     if (native) {
       const label =
         native === 'title'
-          ? 'Mad Physicist title screen'
+          ? 'Mad Physicist title screen. Use the arrow keys to select, then press Space or Enter.'
           : native === 'credits'
-            ? 'Credits. Click to return.'
+            ? 'Credits. Press A or click to return.'
             : frame.dialog?.lines.join(' ') || 'Opening story. Click to continue.';
       flatCanvas.setAttribute('aria-label', label);
     } else if (flat) {
@@ -459,6 +459,9 @@
   });
   for (const button of $('titleChoices').querySelectorAll('button')) {
     const option = button.dataset.titleChoice;
+    button.addEventListener('focus', () => {
+      if (frame.scene === 'menu') tap(option === 'start' ? 0 : 1, 'menu-focus');
+    });
     button.addEventListener('pointerenter', (event) => {
       if (event.pointerType === 'mouse' && frame.scene === 'menu')
         tap(option === 'start' ? 0 : 1, 'menu-hover');
@@ -692,6 +695,16 @@
       return;
     }
     if (e.altKey || e.metaKey || e.ctrlKey) return;
+    const confirmTitle = !panel && frame?.scene === 'menu' && (e.code === 'Space' || e.key === 'Enter');
+    const leaveCredits = e.code === 'KeyA' && (panel === 'credits' || (!panel && frame?.scene === 'credits'));
+    if (confirmTitle || leaveCredits) {
+      e.preventDefault();
+      if (!e.repeat) {
+        if (panel === 'credits') panelBack();
+        else tap(4, e.code);
+      }
+      return;
+    }
     if (e.code === 'KeyP' && !panel && frame?.scene !== 'credits') {
       e.preventDefault();
       if (!e.repeat) {

@@ -17,9 +17,9 @@ function sha(data) {
   return createHash('sha256').update(data).digest('hex');
 }
 load('vendor/fengari.js');
-load('cartridge.js');
-load('runtime.js');
-load('original-view.js');
+load('src/game/cartridge.js');
+load('src/game/runtime.js');
+load('src/render/original-view.js');
 
 const cart = context.MadCartridge;
 const originalLua = cart.lua;

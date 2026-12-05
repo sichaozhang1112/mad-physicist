@@ -12,11 +12,11 @@ context.window = context;
 for (const file of [
   'vendor/three.min.js',
   'vendor/fengari.js',
-  'cartridge.js',
-  'runtime.js',
-  'voxel-art.js',
-  'pixel-look.js',
-  'renderer.js'
+  'src/game/cartridge.js',
+  'src/game/runtime.js',
+  'src/render/voxel-art.js',
+  'src/render/pixel-look.js',
+  'src/render/renderer.js'
 ]) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
 }
@@ -190,6 +190,33 @@ test('flammable deck and retracting fire gates use the enemy burn frames on both
       assert.ok(flamesAt(5, 24).includes(geometry), style + ': burning floor must match');
       if (style === 'cluster') assert.equal(flamesAt(5, 24).length, 3, 'floor fire shares the default cluster');
       assert.equal(flamesAt(11, 13).length, 0, 'molten lava keeps its own surface');
+    }
+    if (style === 'cluster') {
+      // The west fire patch in the third chamber of Trial II is painted with the
+      // last frame of the floor-fire animation. Its native map bytes stay intact.
+      const west = room(13, 'pl.x=88; pl.y=168');
+      const frame = west.frame();
+      renderer.draw(frame);
+      let tiles = 0;
+      for (let y = 22; y <= 24; y++) {
+        for (let x = 9; x <= 13; x++) {
+          if (tileAt(frame, x, y) !== 82) continue;
+          tiles++;
+          assert.equal(flamesAt(x, y).length, 3, 'every painted fire cell gets the same flame cluster');
+        }
+      }
+      assert.equal(tiles, 9);
+
+      const patch = room(5, 'pl.x=158; pl.y=192; pl.fwd={1,0}; aMng[1]=theGr; aMng[2]=theTM; aMng[3]=theKW');
+      for (let tick = 1; tick <= 99; tick++) {
+        const cast = tick === 5 || (tick >= 40 && tick < 72) || tick === 84;
+        const live = patch.frame([false, false, false, false, false, cast]);
+        if (![1, 19, 99].includes(tick)) continue;
+        renderer.draw(live);
+        const onFire = tick === 19;
+        assert.equal(tileAt(live, 22, 24), onFire ? 80 : 238);
+        assert.equal(flamesAt(22, 24).length, onFire ? 3 : 0, 'the same tile follows an actual heat and cold shot');
+      }
     }
   }
 });

@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const root = path.join(__dirname, '..');
 const context = vm.createContext({ console, atob, TextDecoder, TextEncoder });
 context.window = context;
-for (const file of ['vendor/fengari.js', 'cartridge.js', 'runtime.js']) {
+for (const file of ['vendor/fengari.js', 'src/game/cartridge.js', 'src/game/runtime.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, file), 'utf8'), context, { filename: file });
 }
 

@@ -22,8 +22,8 @@
     if (blanks.has(raw)) return level === 7 ? 248 : 255;
     if (raw === 229) return 232;
     // The start marker's own mget() is a clipped read, including along the last global row.
-    if (raw === 254) return index + mapWidth < map.tiles.length ? map.tiles[index + mapWidth] : 0;
-    return raw;
+    const floor = raw === 254 ? (map.tiles[index + mapWidth] ?? 0) : raw;
+    return window.floorArtId(floor);
   }
 
   // These groups follow the silhouettes painted on the cartridge's metal tile sheet.
