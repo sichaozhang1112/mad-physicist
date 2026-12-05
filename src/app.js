@@ -370,6 +370,20 @@
     const back = '<button class="back" type="button" data-action="pause">Back</button>';
     let title, body;
     switch (name) {
+      case 'controls':
+        title = 'Controls';
+        body = list([
+          ['Arrow keys', 'Move'],
+          ['Z', 'Interact / attack'],
+          ['Right-click', 'Walk to a point'],
+          ['Left-click', 'Turn and attack'],
+          ['Left-drag', 'Orbit camera'],
+          ['A / S / X', 'Gravity / Time / Heat'],
+          ['Tap / hold', 'Cast / change mode'],
+          ['V', 'Switch view'],
+          ['Esc', 'Pause / resume']
+        ]) + back;
+        break;
       case 'credits':
         title = 'Mad Physicist';
         body = '<p>PEANUX Studio / 2019 / ' + window.MadCartridge.version + '</p>' + list(credits) + back;
@@ -387,12 +401,14 @@
         body =
           '<div class="menu-list">' +
           menuButton('resume', 'Resume', 'Esc', true) +
+          menuButton('controls', 'Controls') +
           menuButton('sound', muted ? 'Unmute sound' : 'Mute sound') +
           menuButton('credits', 'Credits') +
           menuButton('restart', 'Restart game') +
           '</div>';
     }
     setText($('panelTitle'), title);
+    $('panelBody').classList.toggle('controls', name === 'controls');
     $('panelBody').innerHTML = body;
     const first =
       modal.querySelector('[data-action="' + (focusAction || 'resume') + '"]') ||
@@ -450,6 +466,7 @@
   modal.addEventListener('click', (e) => {
     const act = e.target.closest('[data-action]')?.dataset.action;
     if (act === 'resume') closePanel();
+    else if (act === 'pause') panelBack();
     else if (act === 'new') beginGame();
     else if (act === 'sound') {
       muted = !muted;

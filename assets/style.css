@@ -400,6 +400,14 @@ button:focus-visible,
 #panelBody dd {
   margin: 0;
 }
+#panelBody.controls dl {
+  gap: 1rem 4rem;
+  margin: 2rem 0;
+  line-height: 1;
+}
+.controls .back {
+  margin-top: 1rem;
+}
 .back {
   margin-top: 5rem;
   border: var(--unit) solid var(--steel);

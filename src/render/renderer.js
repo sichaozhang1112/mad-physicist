@@ -1362,9 +1362,10 @@
             float top = step(1.04,p.y + .08);
             float frost = .35 * smoothstep(.68,.84,vein) + .28 * rim;
             float fissure = 1. - smoothstep(.006,.025,abs(vein - .65));
-            // Screen-door transmission keeps the opaque chunk depth ordering intact.
-            vec2 pixel = mod(floor(gl_FragCoord.xy),2.);
-            if (pixel.x == pixel.y && frost < .32 && fissure < .4) discard;
+            // Six clear samples per 4x4 art pixels leave the ice solid around the frosted veins.
+            vec2 pixel = mod(floor(gl_FragCoord.xy),4.);
+            bool clearSample = mod(pixel.x + pixel.y, 2.) == 0. && (mod(pixel.x, 2.) == 0. || pixel.x == pixel.y);
+            if (clearSample && frost < .32 && fissure < .4) discard;
             outgoingLight = mix(vec3(.10,.48,.61),vec3(.72,.94,1.),clamp(frost + .22 * rim + .13 * top + .30 * fissure,0.,1.));
           } else if (surfaceCode > .5) outgoingLight = lavaSurface(hullPosition.xz, surfaceCode - 1., outgoingLight);
           #include <opaque_fragment>`

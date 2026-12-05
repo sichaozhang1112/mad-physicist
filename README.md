@@ -14,7 +14,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## Controls
 
-On the title screen, use the up and down arrows to highlight **Start game** or **Credits**. Press **Space**, **Enter** or **Z** to confirm, or click the option. During the opening, press any key or click to turn one page. Press **A** to return from the credits.
+On the title screen, use the up and down arrows to highlight **Start game** or **Credits**. Press **Space**, **Enter** or **Z** to confirm, or click the option. During the opening, press any key or click to turn one page. Press **A** to return from the credits. During play, open **Controls** in the pause menu to look up an input.
 
 | Input | Action |
 | --- | --- |
