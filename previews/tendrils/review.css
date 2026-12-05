@@ -1,0 +1,65 @@
+:root {
+  color-scheme: dark;
+  background: #100c1c;
+  color: #ebeedf;
+  font-family: monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 1416px; margin: 0 auto; padding: 30px clamp(16px, 4vw, 60px) 20px; }
+header { padding-bottom: 26px; }
+.game-link {
+  display: inline-flex; align-items: center; gap: 10px; color: #c0cabc; font-size: 16px; text-decoration: none;
+}
+.game-link img { image-rendering: pixelated; }
+.game-link:hover { color: #f2ce85; }
+h1 { color: #f2ce85; font-weight: normal; font-size: clamp(30px, 3.4vw, 48px); line-height: 1.2; margin: 15px 0 12px; }
+header p { font-size: 16px; line-height: 1.6; color: #bdc5c3; margin: 0; }
+fieldset { border: 0; padding: 0; margin: 0 0 32px; min-width: 0; }
+legend { font-size: 24px; line-height: 1.1; padding: 0; margin-bottom: 12px; color: #e7eadb; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.card { --accent: #96a9cd; position: relative; background: #222837; border: 2px solid #424c56; }
+.ribbon { --accent: #e5ba72; }
+.ivy { --accent: #9bbd98; }
+.card:hover { border-color: #7e9090; }
+.card:has(input:checked) { border-color: var(--accent); }
+.card:has(input:focus-visible), a:focus-visible, button:focus-visible {
+  outline: 3px solid #f1d89d; outline-offset: 3px;
+}
+.card label { display: block; cursor: pointer; }
+.card input { position: absolute; top: 0; left: 0; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.art { display: block; width: 100%; height: auto; aspect-ratio: 16/9; image-rendering: pixelated; background: #100c1c; }
+.caption { display: flex; gap: 12px; align-items: center; min-height: 47px; padding: 7px 13px; font-size: 20px; }
+.caption b {
+  display: inline-grid; place-items: center; width: 25px; height: 25px; font-size: 16px;
+  font-weight: normal; background: var(--accent); color: #17212b;
+}
+.mark { margin-left: auto; width: 14px; height: 14px; border: 2px solid #7d8b91; }
+input:checked ~ .caption .mark { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px #222837; }
+.expand {
+  position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 32px; height: 32px;
+  text-decoration: none; color: #c3cec7; background: #191a26; border: 1px solid #45535c; font-size: 16px;
+}
+.expand:hover { color: #fff5e1; border-color: #a1afaa; }
+footer {
+  display: flex; gap: 14px; justify-content: space-between;
+  align-items: center; background: #202a35; border-top: 3px solid #607278; padding: 12px 16px;
+}
+output { flex: 1; min-width: 0; font-size: 18px; line-height: 1.35; }
+button {
+  border: 2px solid #c4d5af; background: #bbd79e; color: #182a29; padding: 10px 15px; min-height: 42px;
+  font: inherit; font-size: 16px; cursor: pointer;
+}
+button:hover:enabled { background: #d6eabd; }
+button:disabled { background: #2d3944; border-color: #46535d; color: #9aa7a8; cursor: default; }
+textarea { display: block; width: min(100%, 26ch); font-family: monospace; font-size: 15px; }
+@media (max-width: 680px) {
+  main { padding: 18px 16px 0; }
+  .cards { gap: 12px; grid-template-columns: 1fr; }
+  .art { max-height: 310px; object-fit: contain; }
+  .expand { width: 44px; height: 44px; }
+  header { padding-bottom: 20px; }
+  fieldset { margin-bottom: 24px; }
+  footer { margin: 0 -16px; padding: 9px 12px max(9px, env(safe-area-inset-bottom)); }
+  output, button { font-size: 14px; }
+}

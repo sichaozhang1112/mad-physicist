@@ -16,11 +16,14 @@
       tipRadius = radius * 0.13,
       amplitude = radius * 0.8,
       phase = 0,
+      finish = 'suckers',
       color = '#854351',
       belly = '#bc625f',
       highlight = '#eeb28a',
       name = 'Tentacle'
     } = options || {};
+    const suckers = finish === 'suckers', ribbon = finish === 'ribbon';
+    const thickness = ribbon ? 0.24 : 1;
     const curve = new T.CatmullRomCurve3(points.map(([x, y, z = 0]) => new T.Vector3(x, -y, z)));
     const length = curve.getLength();
     const cell = Math.max(0.48, radius * 0.28);
@@ -54,8 +57,11 @@
       tangent.subVectors(rest[Math.min(i + 1, lengthSteps)], rest[Math.max(0, i - 1)]).normalize();
       crossSection(tangent, side, face);
       const r = tipRadius + (radius - tipRadius) * Math.pow(1 - t, 0.8);
-      const crease = Math.max(0, Math.cos((distance * tau) / (radius * 1.6))) ** 6;
+      const crease = suckers ? Math.max(0, Math.cos((distance * tau) / (radius * 1.6))) ** 6 : 0;
       const width = r * (1 - 0.075 * crease);
+      // A ribbon turns about its spine, exposing its narrow edge along each fold.
+      const roll = ribbon ? 1.65 * Math.sin(t * tau + phase) : 0;
+      const cos = Math.cos(roll), sin = Math.sin(roll);
       const around = Math.max(6, Math.ceil((tau * width) / cell));
       const oralAngle = 0.28 + 0.58 * Math.sin(t * 6 + phase);
       rings.push({ first: radii.length, side: side.clone(), face: face.clone() });
@@ -65,24 +71,40 @@
         const angle = (tau * (j + (i % 2) * 0.35)) / around;
         const a = Math.sin(angle),
           b = Math.cos(angle);
-        const oral = Math.max(0, Math.cos(angle - oralAngle)) ** 5;
-        const grain = ((i * 17 + j * 31 + ((i * j) % 7)) % 11) / 10;
-        pigment
-          .copy(skin)
-          .lerp(underside, oral * 0.77)
-          .multiplyScalar(0.84 + 0.26 * grain - 0.18 * crease);
-        sample(a * width, b * width, 0, a, b, 0, pigment, size);
+        if (suckers) {
+          const oral = Math.max(0, Math.cos(angle - oralAngle)) ** 5;
+          const grain = ((i * 17 + j * 31 + ((i * j) % 7)) % 11) / 10;
+          pigment
+            .copy(skin)
+            .lerp(underside, oral * 0.77)
+            .multiplyScalar(0.84 + 0.26 * grain - 0.18 * crease);
+        } else {
+          pigment.copy(skin).lerp(underside, 0.5 * (1 - b));
+          if (ribbon && a > 0.92) pigment.lerp(rim, 0.45);
+        }
+        // Inverse-scale the ellipse normal before rotating it into the ring.
+        sample(
+          width * (a * cos - b * thickness * sin),
+          width * (a * sin + b * thickness * cos),
+          0,
+          a * thickness * cos - b * sin,
+          a * thickness * sin + b * cos,
+          0,
+          pigment,
+          size
+        );
       }
       if (i === 0 || i === lengthSteps) {
         const end = i === 0 ? -1 : 1;
         for (let a = -width; a <= width; a += cell) {
           for (let b = -width; b <= width; b += cell)
-            if (a * a + b * b < width * width) sample(a, b, 0, 0, 0, end, skin, size);
+            if (a * a + b * b < width * width)
+              sample(a * cos - b * thickness * sin, a * sin + b * thickness * cos, 0, 0, 0, end, skin, size);
         }
       }
 
       // Raised lips and a recessed dark pit make individual suckers legible from the front.
-      if (distance >= nextCup && r > cell * 1.45) {
+      if (suckers && distance >= nextCup && r > cell * 1.45) {
         const a = Math.sin(oralAngle),
           b = Math.cos(oralAngle);
         const cup = Math.max(0.45, 0.43 * r),
@@ -128,7 +150,7 @@
     mesh.update = (tick) => {
       if (tick === previousTick) return;
       previousTick = tick;
-      const clock = tick * 0.052;
+      const clock = tick * (suckers ? 0.052 : 0.033);
       for (let i = 0; i <= lengthSteps; i++) {
         const t = i / lengthSteps;
         const wave = (t * length * tau) / Math.max(22, radius * 16) + phase - clock;

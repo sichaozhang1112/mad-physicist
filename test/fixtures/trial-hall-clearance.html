@@ -279,7 +279,7 @@
     }
     // Render each layer alone as well as together. At a crossing the pixel must
     // actually take the top layer's color; overlapping bounding boxes aren't enough.
-    function checkWrap(screen, state, arms, surface, minimumContact = 0) {
+    function wrapPixels(screen, state, arms, surface) {
       function capture(hidden) {
         omit = hidden;
         return new Uint32Array(screenPixels(screen, state).buffer);
@@ -296,7 +296,11 @@
         if (together[i] === skin[i]) over++;
         if (together[i] === prop[i]) under++;
       }
-      check(over > 8 && under > 8 && over >= visible * minimumContact,
+      return { over, under, visible };
+    }
+    function checkPropWrap(screen, state, arms) {
+      const { over, under, visible } = wrapPixels(screen, state, arms, propSurfaces());
+      check(over > 8 && under > 8 && over >= visible / 2,
         screen + ' tendrils must pass behind the prop and lie against its visible face (' +
         over + ' front, ' + under + ' behind, ' + visible + ' visible pixels)');
     }
@@ -325,7 +329,11 @@
     const titleArms = checkTendrils('title', title, 2);
     const casts = presentation.getObjectsByProperty('name', 'Cast title letters');
     const letters = casts.flatMap((cast) => cast.parent.children.filter((o) => o.isMesh || (o.isPoints && !o.update)));
-    for (const arm of titleArms) checkWrap('title', title, [arm], letters);
+    for (const arm of titleArms) {
+      const { over, under } = wrapPixels('title', title, [arm], letters);
+      check(under > 8 && under >= 3 * over,
+        arm.name + ' must sit mostly behind the copper title (' + under + ' pixels behind, ' + over + ' in front)');
+    }
     // Each row follows the corresponding native logo sprite, including its offset in time.
     const nativeTitle = createGameRuntime();
     let offsets;
@@ -352,13 +360,13 @@
     check(changed(credited, withoutName) > 10, 'The credited name must be visible in the rendered plaque');
     check(presentation.getObjectByName('press any key to return'), 'The credits must advertise any-key return');
     const plaqueArms = checkTendrils('credits', credits, 2);
-    checkWrap('credits', credits, plaqueArms, propSurfaces(), 0.5);
+    checkPropWrap('credits', credits, plaqueArms);
     story.frame([false, false, false, false, true]);
     story.frame();
     story.frame([true, false, false, false, true]);
     const sealed = story.frame();
     const sealArms = checkTendrils('intro', sealed, 2);
-    checkWrap('intro', sealed, sealArms, propSurfaces(), 0.5);
+    checkPropWrap('intro', sealed, sealArms);
     story.frame([], undefined, true);
     const early = story.frame();
     let complete = early;
@@ -368,7 +376,7 @@
     check(changed(screenPixels('intro', early), screenPixels('intro', complete)) > 30,
       'The voxel letter must reveal its text as the cartridge types');
     const openArms = checkTendrils('intro', complete, 2);
-    checkWrap('intro', complete, openArms, propSurfaces(), 0.5);
+    checkPropWrap('intro', complete, openArms);
     for (const [screen, trigger] of [
       ['defeat', 'pl.maxHp=200; pl:hpUp(300)'],
       ['victory', 'Trinity:death()']

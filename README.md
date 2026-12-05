@@ -2,7 +2,7 @@
 
 [Play the game](https://sichaozhang1112.github.io/mad-physicist/)
 
-A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The observatory window uses the classroom’s wall tiles. The original title music plays as two tentacles weave “3D” through the copper letters. Each row of the title bobs in time with its original cartridge sprites. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
+A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The observatory window uses the classroom’s wall tiles. The original title music plays as two matte tendrils form “3D” behind the copper letters, with only their tips curling forward. Each row of the title bobs in time with its original cartridge sprites. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
 
 ## Play locally
 
@@ -41,7 +41,7 @@ Heat ignites connected butter tiles. Floor fire and fire gates use clusters of t
 
 Characters and items are sculpted from their original sprites and sampled as colored points with surface normals. WebGL renders the points with Gaussian weights, lighting and depth, then resolves the image to a limited palette. Terrain meshes use cartridge textures. The world and HUD share a pixel grid and are scaled with nearest-neighbor sampling. [Rendering reference](https://github.com/siliconjungle/shapeshift-labs-ink-studio)
 
-[Title, letter and credits in motion](previews/title-and-tendrils.webp) · [Title screen](previews/title.png) · [Opening letter and credits](previews/opening-and-credits.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
+[Compare three tendril designs for the letter and credits](https://sichaozhang1112.github.io/mad-physicist/previews/tendrils/) · [Title, letter and credits in motion](previews/title-and-tendrils.webp) · [Title screen](previews/title.png) · [Opening letter and credits](previews/opening-and-credits.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
 
 ## Repository layout
 

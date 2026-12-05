@@ -136,33 +136,33 @@
   }
 
   function dimensionMark(sign, stage) {
-    // The copper faces sit at z=4.4. Each arm comes up around one casting,
-    // draws a letter in the space between rows, then dives around another stroke.
-    const ink = { color: '#9a6479', belly: '#da929d', highlight: '#f7cfab' };
+    // The cold metal spines run behind the copper faces (z=4.4). Only the
+    // tips thread back through the lower casting. The bowls sit in the gap.
     const three = stage.tentacle(sign, [
-      [-23, -20, -3], [-25, -17, -2], [-25, -14, 4], [-22, -12, 7.4],
-      [-19, -12, 8], [-15, -14, 8], [-9, -14.4, 8], [-4, -13, 7],
-      [-1.5, -9, 6.4], [-2.5, -5, 7.4], [-6, -2.5, 8], [-12, -0.5, 8],
-      [-6, 0.7, 8], [-1.5, 4, 7], [-1, 8.7, 7], [-5.5, 12.5, 7.5],
-      [-11.5, 13.7, 7.5], [-17, 11.7, 7], [-20, 8.5, 4.5],
-      [-24, 7, -2], [-29, 9, -2.5], [-30.5, 13, 2], [-28, 15.6, 7],
-      [-25, 15, 7.5], [-23.4, 12.9, 2], [-24.5, 11.5, -2.5], [-29, 12, -2.5],
-      [-33, 15, 1], [-35, 19.6, 7], [-39, 20, 7.2], [-41, 17, 1.2]
-    ], { ...ink, radius: 2.45, tipRadius: 0.48, amplitude: 1.05, phase: 0.35, name: 'Tentacle numeral 3' });
-
-    // The D threads up through the S and crosses the lower bowl of the 3 before rising into its spine.
-    const d = stage.tentacle(sign, [
-      [-18.3, 14, -3.2], [-16.6, 11.2, -1.5], [-12.7, 8.8, 5.1], [-8.7, 7.8, 7.9],
-      [-5.6, 7.6, 9.5], [-2.2, 9.4, 12.3], [1.3, 13.5, 10.4], [6.2, 16, 7.3],
-      [7.7, 15.5, 7.6], [7.5, 9.3, 8.0], [6.8, 1.6, 7.7], [6.5, -8.8, 8.0],
-      [8, -10.4, 7.6], [13.5, -10.4, 6.9],
-      [18.4, -8.4, -2], [23.5, -4.6, -2], [28, -0.5, 6.5], [28.7, 5.4, 7.4],
-      [25.4, 11.1, 8], [19.9, 14.8, 8], [13.5, 16.5, 7.5], [8.5, 16.3, 7.3],
-      [5.3, 15.6, 4.5], [5.5, 18.7, -2.5], [10.5, 21.3, -2.7], [14.4, 21, 3.5],
-      [17.3, 19, 6.2], [17, 16.6, 5.8]
+      [-28, -21, -6.5], [-27, -15, -5.8], [-24, -8.7, -4.5], [-20.4, -6.2, -4.5],
+      [-16.5, -8.4, -4.5], [-10.5, -9.9, -4.5], [-5.8, -8.8, -4.2],
+      [-3.4, -6.3, -4], [-5.2, -3.3, -3.8], [-9.6, -1.4, -4], [-14.5, -1, -4.5],
+      [-9.2, 0.3, -4.5], [-4.6, 1.7, -4.5], [-3.7, 3.7, -4.3], [-5.9, 5.7, -4],
+      [-11.5, 7, -3.8], [-16.5, 6.2, -4], [-20.8, 4.9, -4.5], [-25.3, 7.8, -5.2],
+      [-29.7, 10.7, -5.6], [-31.2, 15.4, -4], [-33.2, 18, 0.8],
+      [-36.5, 18.2, 5.8], [-38.7, 16.6, 6.3], [-39.2, 14.4, 3.1]
     ], {
-      color: '#634c6b', belly: '#aa7098', highlight: '#edbba7',
-      radius: 2.45, tipRadius: 0.55, amplitude: 0.95, phase: 2.4, name: 'Tentacle letter D'
+      finish: 'smooth', color: '#4b6d73', belly: '#91a9ad', highlight: '#a9c2bc',
+      radius: 1.95, tipRadius: 0.38, amplitude: 0.85, phase: 0.35, name: 'Tentacle numeral 3'
+    });
+
+    const d = stage.tentacle(sign, [
+      [-17, 16.5, -7.4], [-12.6, 13, -6.3], [-8.2, 9, -4.5], [-5, 6.7, -2.2],
+      [-2, 6.4, -1.6], [1.6, 7.7, -3], [5.2, 7.1, -4.5], [5.8, 3.5, -5],
+      [5.4, -1.2, -5.3], [5.4, -7.5, -5.4], [6.2, -9.5, -5.3],
+      [12.9, -9.6, -5.1], [19, -8, -4.5], [22.8, -4.7, -4],
+      [24.1, 0.2, -4], [22.1, 3.9, -4], [18.6, 5.7, -4.4],
+      [13, 6.5, -4.9], [8.7, 6.4, -5.1], [5.7, 6.1, -5.3],
+      [3.1, 6.8, -5.5], [0.1, 9.1, -4.3], [-2.3, 10.1, -1.2],
+      [-3, 9.6, 3.2], [-2.6, 8.7, 5.8], [-1.3, 8.3, 6]
+    ], {
+      finish: 'smooth', color: '#50607a', belly: '#8489a1', highlight: '#abb7c4',
+      radius: 1.95, tipRadius: 0.4, amplitude: 0.85, phase: 2.4, name: 'Tentacle letter D'
     });
     return [three, d];
   }
@@ -283,8 +283,8 @@
         const physicistY = frame.draws?.find((draw) => draw.op === 'spr' && draw.args[0] === 170)?.args[2] ?? 52;
         sign.position.set(121, -(portrait ? 46 - extra * 0.28 : 46), 0);
         sign.scale.setScalar(portrait ? 1.1 : 1);
-        mad.position.y = 15.5 - (madY - 28);
-        physicist.position.y = -14.5 - (physicistY - 52);
+        mad.position.y = 20 - (madY - 28);
+        physicist.position.y = -18 - (physicistY - 52);
         for (const arm of arms) {
           arm.position.y = -0.5 * (madY - 28 + physicistY - 52);
           arm.update(frame.tick);

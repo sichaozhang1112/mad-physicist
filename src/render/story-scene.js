@@ -10,34 +10,11 @@
   ];
   window.voxelCredits = credits;
 
-  window.createVoxelStoryScene = function createVoxelStoryScene(stage) {
-    const group = new THREE.Group();
-    const closed = new THREE.Group(),
-      letter = new THREE.Group(),
-      plaque = new THREE.Group();
-    group.add(closed, letter, plaque);
-    const mail = new THREE.Group(),
-      mailPivot = new THREE.Group();
-    mailPivot.position.set(118, -51, 0);
-    mail.position.set(-118, 51, 0);
-    mailPivot.rotation.set(0.12, -0.09, -0.055);
-    mailPivot.add(mail);
-    closed.add(mailPivot);
-    const paperHinge = new THREE.Group(),
-      paper = new THREE.Group(),
-      stock = new THREE.Group();
-    const envelope = new THREE.Group(),
-      flap = new THREE.Group();
-    paper.add(stock);
-    paperHinge.add(paper);
-    envelope.add(flap);
-    letter.add(paperHinge, envelope);
-    const { box, text } = stage;
-
+  function stationTendrils(stage, { mail, stock, envelope, plaqueEdges }) {
     function tendril(parent, name, radius, phase, path) {
       return stage.tentacle(parent, path, {
-        name, radius, phase, tipRadius: 0.38, amplitude: 1.18,
-        color: '#814052', belly: '#ad6266', highlight: '#e6a386'
+        name, radius: radius * 0.72, phase, tipRadius: 0.28, amplitude: 1,
+        finish: 'smooth', color: '#667781', belly: '#414956'
       });
     }
 
@@ -85,8 +62,6 @@
       ])
     ];
 
-    const plaqueEdges = new THREE.Group();
-    plaque.add(plaqueEdges);
     // The tendrils bind the casting at its outer lip, dipping behind the steel between rivets.
     const plaqueArms = [
       tendril(plaqueEdges, 'Cord around the upper left rivet', 2.85, 0.3, [
@@ -113,6 +88,36 @@
         [226, 111.2, 4.5]
       ])
     ];
+    return { sealedArms, openArms, plaqueArms };
+  }
+
+  window.createVoxelStoryScene = function createVoxelStoryScene(stage, makeTendrils = stationTendrils) {
+    const group = new THREE.Group();
+    const closed = new THREE.Group(),
+      letter = new THREE.Group(),
+      plaque = new THREE.Group();
+    group.add(closed, letter, plaque);
+    const mail = new THREE.Group(),
+      mailPivot = new THREE.Group();
+    mailPivot.position.set(118, -51, 0);
+    mail.position.set(-118, 51, 0);
+    mailPivot.rotation.set(0.12, -0.09, -0.055);
+    mailPivot.add(mail);
+    closed.add(mailPivot);
+    const paperHinge = new THREE.Group(),
+      paper = new THREE.Group(),
+      stock = new THREE.Group();
+    const envelope = new THREE.Group(),
+      flap = new THREE.Group();
+    paper.add(stock);
+    paperHinge.add(paper);
+    envelope.add(flap);
+    letter.add(paperHinge, envelope);
+    const { box, text } = stage;
+
+    const plaqueEdges = new THREE.Group();
+    plaque.add(plaqueEdges);
+    const { sealedArms, openArms, plaqueArms } = makeTendrils(stage, { mail, stock, envelope, plaqueEdges });
     plaque.scale.setScalar(0.91);
     plaque.position.set(120 * (1 - 0.91), -68 * (1 - 0.91), 0);
     let ending;
