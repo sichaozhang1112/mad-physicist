@@ -1542,6 +1542,16 @@
       if (lastFrame) draw(lastFrame);
     }
 
+    // Invert the orthographic projection of the deck so even a diagonal pair of
+    // arrows stays diagonal on screen at a shallow pitch. Keep native walking speed.
+    function walkDirection(right, down) {
+      if (!right && !down) return null;
+      const along = down / Math.sin(pitch);
+      const scale = Math.hypot(right, down) / Math.hypot(right, along);
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      return { x: (right * c + along * s) * scale, y: (along * c - right * s) * scale };
+    }
+
     function groundPoint(clientX, clientY, frame = lastFrame) {
       if (!lastFrame || !frame || frame.level !== lastFrame.level || frame.map?.tiles !== oldMap) return null;
       if (!Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
@@ -2117,6 +2127,6 @@
       );
     }
 
-    return { draw, setLavaStyle, orbit, groundPoint };
+    return { draw, setLavaStyle, orbit, groundPoint, walkDirection };
   };
 })();

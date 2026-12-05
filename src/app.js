@@ -373,7 +373,7 @@
       case 'controls':
         title = 'Controls';
         body = list([
-          ['Arrow keys', 'Move'],
+          ['Arrow keys', 'Move with view'],
           ['Z', 'Interact / attack'],
           ['Right-click', 'Walk to a point'],
           ['Left-click', 'Turn and attack'],
@@ -530,9 +530,9 @@
     pendingStrike = { point, turn: Boolean(turn || inputs[4].down) };
     hintUntil = 0;
   }
-  function advanceFrame(buttons, aim, turnIntroPage = false) {
+  function advanceFrame(buttons, aim, turnIntroPage = false, walk) {
     const previousDialog = frame.dialog?.id;
-    frame = runtime.frame(buttons, aim, turnIntroPage);
+    frame = runtime.frame(buttons, aim, turnIntroPage, walk);
     playSounds(frame);
     const dialog = frame.dialog?.id;
     if (dialog !== previousDialog && (dialog === 1 || dialog === 8)) {
@@ -563,6 +563,7 @@
       navigation.cancel();
     }
     const strike = pendingStrike;
+    let walk;
     if (strike) {
       buttons.fill(false, 0, 4);
       buttons[4] = !strike.turn;
@@ -575,8 +576,14 @@
         buttons[2] = dx < 0;
         buttons[3] = dx > 0;
       }
+    } else if (!flat && canAct()) {
+      // Only manual arrows are in screen space. The mouse route above already follows the map.
+      const right = Number(buttons[3]) - Number(buttons[2]);
+      const down = Number(buttons[1]) - Number(buttons[0]);
+      walk = renderer.walkDirection(right, down);
+      if (!walk) buttons.fill(false, 0, 4);
     }
-    advanceFrame(buttons, strike?.point);
+    advanceFrame(buttons, strike?.point, false, walk);
     if (strike?.turn && canAct() && !frame.player.stun) {
       strike.turn = false;
       return true; // Present the turned standing pose before consuming the sword press.

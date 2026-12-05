@@ -210,12 +210,26 @@
         check(hasSurface === (id === owner), 'Only room ' + owner + ' should have terrain at (' + atlasX + ',49)');
       }
     }
+    const viewport = gpu.domElement.getBoundingClientRect();
+    for (const [orbitX, orbitY] of [[-83, -300], [227, 300]]) {
+      view.orbit(orbitX, orbitY);
+      const origin = new THREE.Vector3(x, 0, z).project(camera);
+      for (const [right, down] of [[1, 0], [0, -1], [-1, 1]]) {
+        const move = view.walkDirection(right, down);
+        const dest = new THREE.Vector3(x + move.x, 0, z + move.y).project(camera);
+        const screen = new THREE.Vector2(
+          (dest.x - origin.x) * viewport.width, (origin.y - dest.y) * viewport.height
+        ).normalize();
+        const input = new THREE.Vector2(right, down).normalize();
+        check(screen.dot(input) > 0.99999, 'An arrow step must point along its screen direction at either camera pitch');
+      }
+    }
     gpu.shadowMap.autoUpdate = true;
     frame = trial;
     view.draw(frame);
     view.orbit(Math.PI / 0.007, 0);
     document.getElementById('result').textContent =
-      'PASS: solid foreground piers, passable panel and thermal strips';
+      'PASS: solid foreground piers, passable panel, thermal strips and screen-relative arrows';
   } catch (error) {
     document.getElementById('result').textContent = 'FAIL: ' + error.message;
     console.error(error);

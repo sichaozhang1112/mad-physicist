@@ -83,6 +83,28 @@ test('a keyboard swing still follows new arrow inputs during its wind-up', () =>
   assert.deepEqual(facing(game.frame(pressed(3))), [1, 0]);
 });
 
+test('camera-relative strides accumulate on the native half-pixel grid at walking and sword speeds', () => {
+  const walk = { x: 0.6, y: -0.8 };
+  for (const attacking of [false, true]) {
+    const game = classroom();
+    const start = game.frame(attacking ? pressed(4) : []);
+    let frame = start;
+    for (let i = 0; i < 5; i++) {
+      frame = game.frame(pressed(3), undefined, false, walk);
+      assert.ok(position(frame).every(value => Number.isInteger(value * 2)));
+      assert.deepEqual(facing(frame), [0, -1], 'face the world direction of travel');
+    }
+    const distance = attacking ? 2.5 : 5;
+    assert.deepEqual(position(frame), [start.player.x + distance * walk.x, start.player.y + distance * walk.y]);
+  }
+});
+
+test('turning the camera changes the next arrow step while butter keeps the previous world momentum', () => {
+  const game = classroom('pl.onButter = true; pl.lastMove = {1,0}');
+  const frame = game.frame(pressed(3), undefined, false, { x: 0, y: -1 });
+  assert.deepEqual(position(frame), [81, 71], 'slide one pixel east while steering one north');
+});
+
 test('stun and death reject aim without replaying it when controls return', () => {
   const aim = { x: 0, y: 80 };
   const stunned = classroom('pl.tiStun=2');

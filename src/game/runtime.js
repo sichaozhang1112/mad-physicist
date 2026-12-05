@@ -105,6 +105,24 @@
       return {0, dy < 0 and -1 or 1}
     end
 
+    local walkX, walkY, walkRoom
+    local carryX, carryY = 0, 0
+    local move = pl.movec
+    local function cameraMove(p, dx, dy, forced)
+      -- control() supplies the actual stride, including haste and the sword wind-up.
+      -- Keep positions on the native half-pixel grid and carry the rounding error.
+      local speed = math.max(math.abs(dx), math.abs(dy))
+      local x, y = walkX * speed + carryX, walkY * speed + carryY
+      local stepX, stepY = math.floor(x * 2 + .5) / 2, math.floor(y * 2 + .5) / 2
+      carryX, carryY = x - stepX, y - stepY
+      if math.abs(walkX) >= math.abs(walkY) then
+        p.fwd = {walkX < 0 and -1 or 1, 0}
+      else
+        p.fwd = {0, walkY < 0 and -1 or 1}
+      end
+      if stepX == 0 and stepY == 0 then p:move(0, 0, forced)
+      else move(p, stepX, stepY, forced) end
+    end
     local startAttack, control = pl.startAttack, pl.control
     function pl:startAttack()
       if self.state == 0 and aimX then
@@ -117,7 +135,9 @@
     end
     function pl:control()
       if self.state == 0 or swingRoom ~= curLevel then swingFacing = nil end
+      if walkX then self.movec = cameraMove end
       control(self)
+      if walkX then self.movec = move end
       -- Movement sets facing each tick. Keep the clicked arc until native meleeCalc
       -- resolves it, without changing the cartridge's steps, damage or swing timer.
       if self.state == 1 and swingFacing and swingRoom == curLevel then
@@ -183,14 +203,18 @@
       return true
     end
 
-    function stepCartridge(turnIntroPage, x, y)
+    function stepCartridge(turnIntroPage, mx, my, x, y)
       local overlay = uiManager[#uiManager]
       if turnIntroPage and overlay.id == 1 then overlay.ti = overlay.maxT end
       local screen = gs == 0 and "title" or gs == 1 and "credits" or overlay.id and "dialog"
       viewLayer(gs == 2 and "world" or "menu", screen)
       aimX, aimY, aimRoom = x, y, curLevel
+      walkX, walkY = mx, my
+      if not walkX or walkRoom ~= curLevel then carryX, carryY = 0, 0 end
+      walkRoom = curLevel
       TIC()
       aimX, aimY = nil, nil
+      walkX, walkY = nil, nil
       viewState(t, gs, cs, curLevel, camera.x, camera.y, iMM.offx, iMM.offy,
         pl.key1, pl.dead, Trinity.active, Trinity.hp, Trinity.maxHp)
       reportEntity(pl)
@@ -440,7 +464,7 @@
     lua.lua_getglobal(L, to_luastring('stepCartridge'));
     const step = lauxlib.luaL_ref(L, lua.LUA_REGISTRYINDEX);
     let arrival;
-    function advance(input = [], aim, turnIntroPage = false) {
+    function advance(input = [], aim, turnIntroPage = false, walk) {
       // Each manual page turn is a fresh press, even on consecutive ticks.
       const pageTurn = turnIntroPage && frame?.dialog?.id === 1;
       previous = pageTurn ? [] : buttons;
@@ -451,12 +475,19 @@
       frame = { draws: [], entities: [], sounds: [], artifacts: [], dialog: null, nativeScreen: null };
       lua.lua_rawgeti(L, lua.LUA_REGISTRYINDEX, step);
       lua.lua_pushboolean(L, pageTurn);
+      if (Number.isFinite(walk?.x) && Number.isFinite(walk?.y)) {
+        lua.lua_pushnumber(L, walk.x);
+        lua.lua_pushnumber(L, walk.y);
+      } else {
+        lua.lua_pushnil(L);
+        lua.lua_pushnil(L);
+      }
       const aimed = Number.isFinite(aim?.x) && Number.isFinite(aim?.y);
       if (aimed) {
         lua.lua_pushnumber(L, aim.x);
         lua.lua_pushnumber(L, aim.y);
       }
-      check(lua.lua_pcall(L, aimed ? 3 : 1, 0, 0));
+      check(lua.lua_pcall(L, aimed ? 5 : 3, 0, 0));
       // FullScreenDialog:draw() returns before cls(0) on the frame it closes, leaving the
       // pre-transition 2D world and HUD un-cleared behind it. Keep that closing frame dark.
       if (frame.nativeScreen === 'dialog' && !frame.draws.some((d) => d.layer === 'hud' && d.op === 'cls')) {

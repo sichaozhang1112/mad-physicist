@@ -18,7 +18,7 @@ On the title screen, use the up and down arrows to highlight **Start game** or *
 
 | Input | Action |
 | --- | --- |
-| Arrow keys | Walk in eight directions. Takes over from a mouse destination. |
+| Arrow keys | Walk in the direction shown on screen. Holding two arrows moves diagonally. Manual movement takes over from a mouse destination. |
 | Right-click the floor | Walk to the nearest reachable point, navigating around obstacles. |
 | Z or left click | Swing the Sword of Truth or advance a conversation. Clicking in the world turns the student toward the target before the strike. |
 | Left-drag | Orbit the camera around the student. |
