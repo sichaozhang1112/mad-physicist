@@ -64,7 +64,7 @@ Run `node --test` from the repository root. The suite checks map bytes, placemen
 
 ## GitHub Pages
 
-The source lives in this repository. To update the public site, publish the entry page and its referenced assets to `mad-physicist/` on the site repository’s `main` branch. Preserve relative paths and the site repository’s root `.nojekyll` file. GitHub Pages deploys on push. [Published game directory](https://github.com/sichaozhang1112/sichaozhang1112.github.io/tree/main/mad-physicist)
+GitHub Pages serves this repository from the root of `main`. Push an update to `main` to publish a new version at the same URL. Keep `index.html` and `.nojekyll` at the root so the game and its relative asset paths work on the project site. [Live game](https://sichaozhang1112.github.io/mad-physicist/)
 
 ## Original credits
 
