@@ -74,7 +74,7 @@
     const x = Math.floor(point.x / TILE),
       y = Math.floor(point.y / TILE),
       id = tile(frame.map, x, y);
-    if (!id) return null;
+    if (!id || window.foregroundMapIndex(frame.level, frame.map.x + x, frame.map.y + y) < 0) return null;
     const result = { x: point.x, y: point.y, trigger: null, exit: null };
     const trigger = frame.entities.find(
       (e) => (e.kind === 'talker' || (e.kind === 'portal' && !e.closed)) && contains(e, point)

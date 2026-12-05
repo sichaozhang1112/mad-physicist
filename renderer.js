@@ -16,14 +16,13 @@
   const baseY = -0.68;
 
   function tileAt(map, x, z, level) {
-    // TIC's map() wraps its source address, then passes the wrapped coordinates to redraw().
-    const gx = (((x + map.x) % 240) + 240) % 240,
-      gz = (((z + map.y) % 136) + 136) % 136;
-    const raw = map.tiles[gz * mapWidth + gx];
+    const index = window.foregroundMapIndex(level, x + map.x, z + map.y);
+    if (index < 0) return 0;
+    const raw = map.tiles[index];
     if (blanks.has(raw)) return level === 7 ? 248 : 255;
     if (raw === 229) return 232;
     // The start marker's own mget() is a clipped read, including along the last global row.
-    if (raw === 254) return gz === 135 ? 0 : map.tiles[(gz + 1) * mapWidth + gx];
+    if (raw === 254) return index + mapWidth < map.tiles.length ? map.tiles[index + mapWidth] : 0;
     return raw;
   }
 
@@ -98,6 +97,12 @@
         }
     }
     for (let i = 0; i < 256; i++) copy(i, i);
+    // Hidden spawn markers free these atlas slots for the four pad quadrants.
+    for (const [q, pixels] of window.checkpointPad.tiles.entries()) {
+      for (const [i, color] of pixels.entries()) {
+        data.set(rgba[color], ((15 - (i >> 3)) * 128 + q * 8 + (i & 7)) * 4);
+      }
+    }
     const texture = new T.DataTexture(data, 128, 128, T.RGBAFormat);
     texture.colorSpace = T.SRGBColorSpace;
     texture.magFilter = texture.minFilter = T.NearestFilter;
@@ -128,7 +133,7 @@
     for (let i = 0; i < 64; i++) {
       const c = art[i];
       let emboss = 0;
-      if (base > 0.35 && !art.includes(0)) {
+      if (base > 0.35 && id !== 17 && !art.includes(0)) {
         if (c === 15) emboss = 0.052;
         if (c === 14) emboss = 0.028;
         if (c === 10 || c === 11) emboss = -0.054;
@@ -147,7 +152,7 @@
         const terminal = (variant & 1 && along <= 2) || (variant & 2 && along >= 5);
         height[i] = terminal && across >= 2 && across <= 5 ? 1.17 : c === 4 ? 0.075 : 0.045;
       } else if (floorStrips.has(id)) {
-        // Only the emitter is solid. The traversable elemental strip lies below the soles.
+        // Keep the deck beneath the elemental effect below the soles.
         height[i] = c === 14 ? 0 : c === 5 || c === 15 ? base : 0.012;
       } else if (conduits.has(id)) {
         let radius = 3;
@@ -166,7 +171,7 @@
         height[i] = base + (radius - 2) * 0.08;
       } else height[i] = base + emboss;
     }
-    for (let i = 0; i < 64; i++) mask[i] = cart.pixels[id * 64 + i] !== 1;
+    for (let i = 0; i < 64; i++) mask[i] = id === 80 || id === 238 || cart.pixels[id * 64 + i] !== 1;
     const used = new Uint8Array(64);
     for (let y = 0; y < 8; y++)
       for (let x = 0; x < 8; x++) {
@@ -201,23 +206,14 @@
 
   const floorFixtures = new Set([16, 80, 164, 166, 171, 180, 182, 238]);
   const raisedFixtures = new Set([17, 113, 128, 131, 132, 145, 165, 181, 209]);
-  function fixtureRole(map, x, z, id, level) {
-    // The TIC camera can see true exit glyphs outside a room's nominal spawn-scan bounds.
+  function fixtureRole(id, quadrant) {
     if (raisedFixtures.has(id)) return 2;
-    if (floorFixtures.has(id) || id === 231) return 1;
-    if (id !== 230 && id !== 246 && id !== 247) return 0;
-    const gx = id === 247 ? x - 1 : x,
-      gz = id === 230 ? z : z - 1;
-    return Number(
-      tileAt(map, gx, gz, level) === 230 &&
-        tileAt(map, gx + 1, gz, level) === 231 &&
-        tileAt(map, gx, gz + 1, level) === 246 &&
-        tileAt(map, gx + 1, gz + 1, level) === 247
-    );
+    return Number(floorFixtures.has(id) || id === 231 || quadrant >= 0);
   }
 
-  // A shore exists only where the neighbouring tile is not molten. Diagonal checks
-  // keep the cooling band continuous around inside corners and across chunk boundaries.
+  // Lava occupies 1–256. Each liquid below reserves another 256 neighbour masks.
+  const iceSurfaceCode = 258;
+  const butterSurfaceCode = 259, waterSurfaceCode = 515, burningSurfaceCode = 771;
   const shoreNeighbours = [
     [-1, 0],
     [1, 0],
@@ -228,13 +224,13 @@
     [-1, 1],
     [1, 1]
   ];
-  function lavaShore(map, x, z, level) {
+  function shoreMask(map, x, z, level, id) {
     let mask = 0;
     for (let i = 0; i < shoreNeighbours.length; i++) {
       const [dx, dz] = shoreNeighbours[i];
-      if (tileAt(map, x + dx, z + dz, level) !== 16) mask |= 1 << i;
+      if (tileAt(map, x + dx, z + dz, level) !== id) mask |= 1 << i;
     }
-    return mask + 1; // Zero is reserved for ordinary faces.
+    return mask;
   }
 
   function doorRun(map, level, x, z, id) {
@@ -249,20 +245,43 @@
     return { x: x - before * dx, z: z - before * dz, length: before + after + 1, id };
   }
 
+  const metal = [0.56, 0.69, 0.72],
+    bright = [1.05, 1.25, 1.24],
+    gunmetal = [0.24, 0.34, 0.39];
+  const dark = [0.065, 0.11, 0.14],
+    ink = [0.024, 0.039, 0.049],
+    amber = [5.25, 2.15, 0.24];
+  const brass = [2.1, 1.05, 0.24],
+    rust = [0.7, 0.32, 0.14];
+
+  function doorRoller(triangle, x0, x1, y, r, color, crown, underside) {
+    const corners = Array.from({ length: 8 }, (_, i) => {
+      const a = ((i + 0.5) * Math.PI) / 4;
+      return [y + Math.cos(a) * r, Math.sin(a) * r];
+    });
+    for (let i = 0; i < 8; i++) {
+      const [h, z] = corners[i],
+        [k, v] = corners[(i + 1) % 8];
+      const mid = ((i + 1) * Math.PI) / 4,
+        n = [0, Math.cos(mid), Math.sin(mid)];
+      const a = [x0, h, z],
+        b = [x1, h, z],
+        c = [x1, k, v],
+        d = [x0, k, v];
+      const pigment = i === 0 || i === 7 ? crown : i === 3 || i === 4 ? underside : color;
+      triangle(a, c, b, n, pigment);
+      triangle(a, d, c, n, pigment);
+      triangle([x0, y, 0], d, a, [-1, 0, 0], dark);
+      triangle([x1, y, 0], b, c, [1, 0, 0], metal);
+    }
+  }
+
   // A panel is authored in the plane of the opening. Embossed polygons appear on both faces,
   // so a door keeps the same construction on either native axis and from either approach.
   function sculptFreightDoor(run, material, featureLayer) {
     const group = new T.Group(),
       parts = [],
       half = run.length / 2;
-    const metal = [0.56, 0.69, 0.72],
-      bright = [1.05, 1.25, 1.24],
-      gunmetal = [0.24, 0.34, 0.39];
-    const dark = [0.065, 0.11, 0.14],
-      ink = [0.024, 0.039, 0.049],
-      amber = [5.25, 2.15, 0.24];
-    const brass = [2.1, 1.05, 0.24],
-      rust = [0.7, 0.32, 0.14];
     const alongZ = run.id === 165;
     group.name = 'keyed-door-freight';
     group.position.set(run.x + (alongZ ? 0.5 : half), 0, run.z + (alongZ ? half : 0.5));
@@ -331,28 +350,6 @@
           edge
         );
       }
-      // The freight drum runs parallel to its rail: it has a genuinely faceted cylindrical roof.
-      function roller(x0, x1, y, r, color) {
-        const corners = Array.from({ length: 8 }, (_, i) => {
-          const a = ((i + 0.5) * Math.PI) / 4;
-          return [y + Math.cos(a) * r, Math.sin(a) * r];
-        });
-        for (let i = 0; i < 8; i++) {
-          const [h, z] = corners[i],
-            [k, v] = corners[(i + 1) % 8];
-          const mid = ((i + 1) * Math.PI) / 4,
-            n = [0, Math.cos(mid), Math.sin(mid)];
-          const a = [x0, h, z],
-            b = [x1, h, z],
-            c = [x1, k, v],
-            d = [x0, k, v];
-          const pigment = i === 0 || i === 7 ? amber : i === 3 || i === 4 ? rust : color;
-          triangle(a, c, b, n, pigment);
-          triangle(a, d, c, n, pigment);
-          triangle([x0, y, 0], d, a, [-1, 0, 0], dark);
-          triangle([x1, y, 0], b, c, [1, 0, 0], metal);
-        }
-      }
       // Bold keyway rather than a floating HUD badge.
       function keyway(x, y, r, depth) {
         disk(x, y, r, 8, depth, dark, metal);
@@ -370,7 +367,7 @@
           dark
         );
       }
-      paint({ prism, box, keyway, roller });
+      paint({ prism, box, keyway, roller: (a, b, y, r, c) => doorRoller(triangle, a, b, y, r, c, amber, rust) });
       const g = new T.BufferGeometry(),
         positions = new T.Float32BufferAttribute(vertices, 3);
       g.setAttribute('position', positions);
@@ -490,8 +487,20 @@
     };
   }
 
+  // Use the exit's atlas cell so a gate seen across a room boundary keeps its own facing.
+  // Most corridors enter from the west. Rooms 5 and 10 enter from the east,
+  // 9 from the south, and 14 and 16 from the north.
+  const checkpointFacing = new Map([
+    [61 * mapWidth + 60, Math.PI / 2],
+    [93 * mapWidth + 40, Math.PI / 2],
+    [108 * mapWidth + 85, 0],
+    [70 * mapWidth + 111, Math.PI],
+    [70 * mapWidth + 164, Math.PI]
+  ]);
+  const palacePortalFrames = [460, 462, 428];
+
   function buildChunk(map, level, cx, cz, material) {
-    const gateRuns = [],
+    const checkpoints = [], gateRuns = [], elementCells = [],
       fixtures = [];
     let currentFixture = 0,
       hasFixtures = false;
@@ -612,6 +621,62 @@
       }
     }
 
+    // The cartridge erases a retracted leaf. Its original footprint still locates the fixed frame.
+    function thermalDoorFrame(x, z, strip, closed) {
+      const alongZ = strip === 164 || strip === 182;
+      const ice = strip === 164 || strip === 180;
+      const dx = alongZ ? 0 : 1, dz = alongZ ? 1 : 0;
+      const original = (step) => cart.map[window.foregroundMapIndex(level, map.x + x + dx * step, map.y + z + dz * step)];
+      const lamp = ice ? [0.43, 1.55, 1.95] : amber;
+      const point = (u, y, v) => alongZ ? [x + 0.5 - v, y, z + u] : [x + u, y, z + 0.5 + v];
+      const direction = (u, y, v) => alongZ ? [-v, y, u] : [u, y, v];
+      function triangle(a, b, c, n, color) {
+        quad([a, b, c, c].flatMap((v) => point(...v)), direction(...n), flatUV, constant(color));
+      }
+      function block(a, b, low, high, width, tint) {
+        const corners = [
+          point(a, low, -width), point(b, low, -width), point(b, high, -width), point(a, high, -width),
+          point(a, low, width), point(b, low, width), point(b, high, width), point(a, high, width)
+        ];
+        function face(order, u, y, v) {
+          quad(order.flatMap((i) => corners[i]), direction(u, y, v), flatUV, constant(tint));
+        }
+        face([0, 3, 2, 1], 0, 0, -1);
+        face([4, 5, 6, 7], 0, 0, 1);
+        face([0, 4, 7, 3], -1, 0, 0);
+        face([1, 2, 6, 5], 1, 0, 0);
+        face([3, 7, 6, 2], 0, 1, 0);
+        face([0, 1, 5, 4], 0, -1, 0);
+      }
+      block(0, 1, 2.28, 2.4, 0.29, dark);
+      doorRoller(triangle, 0, 1, 2.54, 0.23, metal, bright, gunmetal);
+      if (original(-1) === strip && original(1) === strip && (alongZ ? z : x) % 3 === 0) {
+        doorRoller(triangle, 0.42, 0.58, 2.54, 0.265, gunmetal, metal, dark);
+      }
+      for (const end of [-1, 1]) {
+        if (original(end) === strip) continue;
+        const a = end < 0 ? 0 : 0.76;
+        block(a, a + 0.24, 0.02, 2.44, 0.27, gunmetal);
+        block(a, a + 0.24, 0.1, 0.4, 0.32, metal);
+        doorRoller(triangle, a, a + 0.24, 2.54, 0.31, gunmetal, metal, dark);
+        const edge = end < 0 ? 0 : 1;
+        block(edge - 0.055, edge + 0.055, 1.55, 2.14, 0.21, dark);
+        block(edge - 0.065, edge + 0.065, 1.78, 1.97, 0.14, lamp);
+        block(edge - 0.04, edge + 0.04, 0.42, 0.53, 0.26, metal);
+      }
+      if (!closed) return;
+
+      // Freight slats enclose a furnace or an ice window on either face of the sliding leaf.
+      for (const y of [1.53, 1.91]) {
+        block(0, 1, y, y + 0.36, 0.14, gunmetal);
+        block(0.015, 0.985, y + 0.21, y + 0.32, 0.18, metal);
+      }
+      block(0, 1, 0.04, 0.26, 0.24, dark);
+      block(0.02, 0.98, 0.17, 0.26, 0.26, metal);
+      block(0.92, 1, 0.26, 1.54, 0.2, gunmetal);
+      block(0, 1, 1.41, 1.54, 0.22, metal);
+    }
+
     function discharge(x, z, id, alongZ) {
       // Sample an animated pixel from the original two-phase coil texture for the brighter core.
       const artX = (id % 16) * 8,
@@ -664,17 +729,26 @@
         const { id, stamp: st, offset, alongZ } = cell(x, z);
         if (!st.rects.length) continue;
         const doorway = isLockedDoor(id) || id === 178 || id === 179;
-        currentFixture = doorway ? 0 : fixtureRole(map, x, z, id, level);
+        const quadrant = window.checkpointPad.quadrant(map.tiles, x + map.x, z + map.y, id);
+        if (quadrant === 0) {
+          const cell = window.foregroundMapIndex(level, x + map.x, z + map.y);
+          checkpoints.push({ x: x + 1, z: z + 1, facing: checkpointFacing.get(cell) ?? -Math.PI / 2 });
+        }
+        currentFixture = doorway ? 0 : fixtureRole(id, quadrant);
         if (currentFixture) hasFixtures = true;
-        const shore = id === 16 ? lavaShore(map, x, z, level) : 0;
-        const surface = doorway ? 255 : id;
+        let shore = 0;
+        if (id === 16 || id === 171 || id === 238 || id === 80) {
+          const base = id === 16 ? 1 : id === 171 ? waterSurfaceCode : id === 80 ? burningSurfaceCode : butterSurfaceCode;
+          shore = base + shoreMask(map, x, z, level, id);
+        } else if (id === 17) shore = iceSurfaceCode;
+        const surface = quadrant >= 0 ? 224 + quadrant : doorway || id === 80 || id === 238 || id === 171 ? 255 : id;
         for (const [px, pz, w, d, capHeight] of st.rects) {
           const h = capHeight + offset;
           const x0 = x + px * unit,
             z0 = z + pz * unit,
             x1 = x0 + w * unit,
             z1 = z0 + d * unit;
-          if (id === 148 || piers.has(id)) {
+          if (id === 17 || id === 148 || piers.has(id)) {
             // The cutaway can see down inside a pier. Continue the deck under its solid pixels.
             const deck = level === 7 ? 248 : 255;
             quad(
@@ -793,7 +867,8 @@
                     normal,
                     strip,
                     [color, color, lower, lower],
-                    pane
+                    pane,
+                    id === 17 ? iceSurfaceCode : 0
                   );
                 };
                 if (id === 17 && h > 0.65 && low < 0.36) {
@@ -877,6 +952,11 @@
           beam(x, z, alongZ, 0, 0.32, 1, 0.32, 0.06, [0.39, 0.54, 0.64]);
           beam(x, z, alongZ, 0, 0.77, 1, 0.77, 0.07, [0.66, 0.77, 0.83]);
         }
+        if (floorStrips.has(id) || id === 255) {
+          const strip = cart.map[window.foregroundMapIndex(level, map.x + x, map.y + z)];
+          if (floorStrips.has(strip)) thermalDoorFrame(x, z, strip, id === strip);
+        }
+        if (id === 80 || floorStrips.has(id)) elementCells.push({ x: x + 0.5, z: z + 0.5, id });
         if (isElectricBarrier(id)) discharge(x, z, id, alongZ);
         if (isLockedDoor(id)) {
           const dx = id === 181 ? 1 : 0,
@@ -896,6 +976,8 @@
     g.userData.hasFixtures = hasFixtures;
     g.setIndex(indices);
     g.userData.gateRuns = gateRuns;
+    g.userData.elementCells = elementCells;
+    g.userData.checkpoints = checkpoints;
     if (positions.length) g.computeBoundingSphere();
     const mesh = new T.Mesh(g, material);
     mesh.castShadow = mesh.receiveShadow = true;
@@ -1079,7 +1161,7 @@
     return tex;
   }
 
-  window.createVoxelRenderer = function createVoxelRenderer(canvas) {
+  window.createVoxelRenderer = function createVoxelRenderer(canvas, { fireStyle = 'cluster' } = {}) {
     const renderer = new T.WebGLRenderer({
       canvas,
       alpha: false,
@@ -1092,7 +1174,8 @@
     const scene = new T.Scene(),
       atlas = atlasTexture(),
       back = starBackdrop();
-    const pixelLook = window.createPixelLook?.(T, renderer);
+    const wallCutaway = false;
+    const pixelLook = window.createPixelLook?.(T, renderer, wallCutaway);
     const boundaries = [
       new T.Plane(new T.Vector3(1, 0, 0)),
       new T.Plane(new T.Vector3(-1, 0, 0)),
@@ -1106,6 +1189,7 @@
       clippingPlanes: boundaries,
       clipShadows: true
     });
+    if (wallCutaway) hullMaterial.defines = { WALL_CUTAWAY: 1 };
     const skySample = new T.Vector4();
     // Draw gameplay features alone at native art resolution to find their actual screen coverage
     // and depth. Only hull fragments in front of those features will be cut away.
@@ -1195,7 +1279,8 @@
         'attribute float pane, lavaShore, fixture; varying float glazing, shoreCode, fixtureKind; varying vec3 hullPosition;\n' +
         shader.vertexShader.replace(
           '#include <begin_vertex>',
-          '#include <begin_vertex>\n hullPosition=(modelMatrix*vec4(transformed,1.)).xyz; glazing=pane; shoreCode=lavaShore; fixtureKind=fixture;'
+          `#include <begin_vertex>
+           hullPosition=(modelMatrix*vec4(transformed,1.)).xyz; glazing=pane; shoreCode=lavaShore; fixtureKind=fixture;`
         );
       shader.fragmentShader =
         `
@@ -1217,11 +1302,12 @@
           .replace(
             '#include <map_fragment>',
             `#include <map_fragment>
-          if (shoreCode > .5) diffuseColor.rgb = vec3(.40);`
+          if (shoreCode > .5 && shoreCode <= ${iceSurfaceCode}.) diffuseColor.rgb = vec3(.40);`
           )
           .replace(
             '#include <clipping_planes_fragment>',
             `#include <clipping_planes_fragment>
+          #ifdef WALL_CUTAWAY
           if (hullPosition.y > 0.12) {
             vec2 towardEye = vec2(viewMatrix[0].z, viewMatrix[2].z);
             if (revealStudent && fixtureKind != 1. && dot(hullPosition.xz - studentDeck, towardEye) > 0.)
@@ -1238,7 +1324,8 @@
                             max(hiddenFeature(uv-dy),hiddenFeature(uv+dy)));
               if (rim > .9) discard;
             }
-          }`
+          }
+          #endif`
           )
           .replace(
             '#include <opaque_fragment>',
@@ -1247,7 +1334,39 @@
             vec3 sky=texture2D(stationSky,gl_FragCoord.xy*skySample.xy+skySample.zw).rgb;
             outgoingLight+=max(vec3(0.),sky-.018)*.68+vec3(.003,.012,.021);
           }
-          if (shoreCode > .5) outgoingLight = lavaSurface(hullPosition.xz, shoreCode - 1., outgoingLight);
+          float surfaceCode = floor(shoreCode + .5);
+          if (surfaceCode >= ${burningSurfaceCode}.) {
+            vec2 p = (floor(hullPosition.xz * 12.) + .5) / 12.;
+            float bank = bankDistance(p,surfaceCode - ${burningSurfaceCode}.);
+            float charred = lavaNoise(p * 2.3);
+            outgoingLight = mix(outgoingLight,mix(vec3(.18,.067,.021),vec3(.58,.25,.045),charred),
+                                smoothstep(.02,.16,bank));
+          } else if (surfaceCode >= ${waterSurfaceCode}.) {
+            vec2 p = (floor(hullPosition.xz * 12.) + .5) / 12.;
+            float bank = bankDistance(p, surfaceCode - ${waterSurfaceCode}.);
+            float swell = sin(p.y * 8. + p.x * 1.7 + 2.6 * lavaNoise(p * .85) - lavaTime * 2.);
+            float crossWave = sin(dot(p,vec2(2.3,-5.)) + lavaTime * 1.4);
+            outgoingLight = mix(outgoingLight, vec3(.025,.26,.37), .44 + .33 * smoothstep(.0,.65,bank));
+            outgoingLight += vec3(.19,.34,.36) * smoothstep(.98,1.24,swell + .32 * crossWave);
+          } else if (surfaceCode >= ${butterSurfaceCode}.) {
+            vec2 p = (floor(hullPosition.xz * 12.) + .5) / 12.;
+            float noise = lavaNoise(p * 2.3);
+            float edge = bankDistance(p,surfaceCode - ${butterSurfaceCode}.) - .06 - .23 * noise;
+            vec3 oil = mix(vec3(.70,.38,.065),vec3(.96,.74,.28),noise);
+            if (edge > 0.) outgoingLight = mix(outgoingLight,oil,.79);
+            if (edge > .04 && edge < .12 || noise > .77) outgoingLight += vec3(.19,.17,.09);
+          } else if (surfaceCode == ${iceSurfaceCode}.) {
+            vec3 p = floor(hullPosition * 12.) / 12.;
+            float vein = lavaNoise(p.xz * 2. + vec2(p.y * 1.7,-p.y));
+            float rim = 1. - abs(dot(normalize(vViewPosition),normal));
+            float top = step(1.04,p.y + .08);
+            float frost = .35 * smoothstep(.68,.84,vein) + .28 * rim;
+            float fissure = 1. - smoothstep(.006,.025,abs(vein - .65));
+            // Screen-door transmission keeps the opaque chunk depth ordering intact.
+            vec2 pixel = mod(floor(gl_FragCoord.xy),2.);
+            if (pixel.x == pixel.y && frost < .32 && fissure < .4) discard;
+            outgoingLight = mix(vec3(.10,.48,.61),vec3(.72,.94,1.),clamp(frost + .22 * rim + .13 * top + .30 * fissure,0.,1.));
+          } else if (surfaceCode > .5) outgoingLight = lavaSurface(hullPosition.xz, surfaceCode - 1., outgoingLight);
           #include <opaque_fragment>`
           );
     };
@@ -1640,6 +1759,33 @@
       return mesh;
     }
 
+    // Native burn and freeze sprites leave their bottom pixel row empty.
+    function terrainElement(cell, spriteId) {
+      const gate = cell.id !== 80, alongZ = cell.id === 182 || cell.id === 164;
+      const turn = alongZ ? -Math.PI / 2 : 0;
+      function pose(id, along, across, width, height) {
+        const x = cell.x + (alongZ ? -across : along);
+        const z = cell.z + (alongZ ? along : across);
+        // Seat the first visible row of the 8x8 sprite on the deck or the furnace sill.
+        const y = (gate ? 0.27 : 0.025) - height / 8;
+        const mesh = placeSculpt(id, 1, 1, 0, 'prop', x, y, z, width, 0, turn);
+        mesh.scale.y = height;
+        mesh.layers.set(0);
+      }
+      if (cell.id === 164 || cell.id === 180) {
+        pose(212, 0, 0, 1, 1);
+        return;
+      }
+      if (fireStyle === 'cluster') {
+        const alternate = spriteId === 210 ? 211 : 210;
+        pose(spriteId, 0, -0.12, gate ? 1 : 0.78, gate ? 1 : 1.35);
+        pose(alternate, -0.24, 0.16, 0.52, gate ? 0.52 : 0.75);
+        pose(alternate, 0.26, 0.12, 0.46, gate ? 0.46 : 0.9);
+      } else {
+        pose(spriteId, 0, 0, 1, fireStyle === 'tall' ? 1.95 : 1);
+      }
+    }
+
     function sprite(frame, cmd, owner, gait, shadowed) {
       const [raw, sx, sy, key, rawScale, rawFlip, rawRotate, rawW, rawH] = cmd.args;
       const id = raw | 0,
@@ -1700,6 +1846,7 @@
             // Some original moves draw the sprite above its map location to represent a leap.
             y += Math.max(0, ez - top);
             z = oz;
+            if (owner.kind === 'portal') angle = (1 - owner.code) * Math.PI / 2;
           }
           if (owner.kind === 'keyItem' || owner.kind === 'apple') y += 0.075;
           if (walkers.has(owner.kind) && gait && !standing) {
@@ -1895,6 +2042,27 @@
           cue.array.fill(owner && owner.kind !== 'torchFire' ? 1 : 0, start, fxCount);
         }
       }
+      const sparkStart = fxCount;
+      const burnSprite = 210 + Math.floor(frame.tick / 30) % 2;
+      for (const { mesh } of chunks.values()) {
+        for (const cell of mesh.geometry.userData.elementCells) terrainElement(cell, burnSprite);
+        for (const { x, z, facing } of mesh.geometry.userData.checkpoints) {
+          const id = palacePortalFrames[Math.floor(frame.tick / 10) % 3];
+          const lift = (Math.floor(frame.tick / 30) % 2) * 2 * unit;
+          const gate = placeSculpt(id, 2, 2, 14, 'prop', x, 0.025 + lift, z, 1, 0, facing);
+          gate.layers.enable(featureLayer);
+          addShadow(x, z, 1.84, 1.36);
+          for (let i = 0; i < 6; i++) {
+            const phase = (lavaTime.value * 0.52 + i / 6) % 1;
+            const angle = phase * Math.PI * 2 + i * 2.4;
+            const size = 0.13 * Math.sin(phase * Math.PI);
+            const lateral = Math.cos(angle) * 0.62, depth = Math.sin(angle) * 0.36;
+            addFx(x + lateral * Math.cos(facing) + depth * Math.sin(facing), 0.22 + phase * 1.8,
+              z - lateral * Math.sin(facing) + depth * Math.cos(facing), size, size * 1.8, size, i % 2 ? 8 : 15);
+          }
+        }
+      }
+      cue.array.fill(0, sparkStart, fxCount);
       for (let i = spriteCount; i < spriteMeshes.length; i++) spriteMeshes[i].visible = false;
       shadow.count = shadowCount;
       shadow.instanceMatrix.needsUpdate = true;
@@ -1911,11 +2079,13 @@
         back.tex.offset.x,
         0
       );
-      renderCutawayMask();
-      projectedStudent.set(cx, .85, cz).project(camera);
+      if (wallCutaway) {
+        renderCutawayMask();
+        projectedStudent.set(cx, .85, cz).project(camera);
+      }
       pixelLook?.begin(logicalWidth, logicalHeight, projectedStudent, splats.uniforms.pixelsPerUnit.value);
       drawWorld();
-      if (pixelLook) {
+      if (wallCutaway && pixelLook) {
         pixelLook.beginReveal();
         const updateShadows = renderer.shadowMap.autoUpdate;
         renderer.shadowMap.autoUpdate = false;
@@ -1923,8 +2093,8 @@
         drawWorld();
         revealStudent.value = false;
         renderer.shadowMap.autoUpdate = updateShadows;
-        pixelLook.present();
       }
+      pixelLook?.present();
     }
 
     function drawWorld() {

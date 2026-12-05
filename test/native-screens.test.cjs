@@ -93,18 +93,42 @@ test('the native title offers credits, returns to start and plays all three intr
   assert.deepEqual([frame.level, frame.player.x, frame.player.y], [1, 80, 72]);
 });
 
-test('the ending dialogue hands off to native credits, then the title and another opening', () => {
+test('one manual turn advances each still-typing opening page without consuming the next', () => {
+  const game = gameWith(intro(1, 0));
+  let frame = game.frame();
+  for (let page = 1; page <= 3; page++) {
+    assert.equal(frame.dialog.page, page);
+    assert.ok(frame.dialog.elapsed < frame.dialog.duration);
+    const previousTick = frame.tick;
+    frame = game.frame([], undefined, true);
+    assert.equal(frame.tick, previousTick + 1);
+    if (page < 3) {
+      assert.equal(frame.dialog.page, page + 1);
+      // Also cover two fresh key presses on consecutive game ticks.
+      if (page === 1) frame = game.frame();
+    }
+  }
+  assert.equal(frame.dialog, null);
+  assert.deepEqual([frame.level, frame.player.x, frame.player.y], [1, 80, 72]);
+});
+
+test('the ending waits for a fresh press before credits, then the title can start another game', () => {
   const game = gameWith(`
     gs=2; local simulate=TIC
     function TIC() if t==0 then loadLevel(7); Trinity:init(); Trinity:death() end; simulate() end`);
-  let frame = game.frame();
+  const heldAttack = [false, false, false, false, true];
+  let frame = game.frame(heldAttack);
   assert.equal(frame.nativeScreen, 'dialog');
   assert.equal(frame.dialog.id, 8);
   function confirm() {
-    game.frame([false, false, false, false, true]);
+    game.frame(heldAttack);
     frame = game.frame();
   }
-  confirm();
+  for (let i = 0; i < 180; i++) frame = game.frame(heldAttack);
+  assert.equal(frame.dialog?.id, 8, 'Holding the attack that ended the fight cannot dismiss the epilogue');
+  assert.equal(frame.dialog.visible.join(' '), 'The student goes back to school.');
+  frame = game.frame([], undefined, true);
+  assert.equal(frame.dialog?.id, 8, 'An opening page request cannot dismiss the ending');
   confirm();
   assert.equal(frame.nativeScreen, 'credits');
   confirm();
@@ -112,4 +136,38 @@ test('the ending dialogue hands off to native credits, then the title and anothe
   confirm();
   assert.equal(frame.dialog.id, 1);
   assert.equal(frame.dialog.page, 1);
+});
+
+test('closing fullscreen dialogs stays blank instead of flashing the 2D world and HUD', () => {
+  const blank = frameHash({ nativeScreen: 'dialog', draws: [{ op: 'cls', args: [0], layer: 'hud', owner: null }] });
+  const pressZ = [false, false, false, false, true];
+
+  const introGame = gameWith(intro(3, 'd.maxT'));
+  introGame.frame();
+  const introClose = introGame.frame(pressZ);
+  assert.equal(introClose.nativeScreen, 'dialog');
+  assert.equal(frameHash(introClose), blank, 'opening close must not reveal 2D classroom or HUD');
+  assert.equal(introGame.frame().nativeScreen, null);
+
+  const defeatGame = gameWith(`
+    gs=2; local simulate=TIC
+    function TIC() if t==0 then loadLevel(7); Trinity:init(); pl.maxHp=200; pl:hpUp(300) end; simulate() end`);
+  defeatGame.frame();
+  defeatGame.frame(pressZ);
+  defeatGame.frame();
+  const defeatClose = defeatGame.frame(pressZ);
+  assert.equal(defeatClose.nativeScreen, 'dialog');
+  assert.equal(frameHash(defeatClose), blank, 'boss defeat close must not reveal 2D hub or HUD');
+  assert.equal(defeatGame.frame().nativeScreen, null);
+
+  const victoryGame = gameWith(`
+    gs=2; local simulate=TIC
+    function TIC() if t==0 then loadLevel(7); Trinity:init(); Trinity:death() end; simulate() end`);
+  victoryGame.frame();
+  victoryGame.frame(pressZ);
+  victoryGame.frame();
+  const victoryClose = victoryGame.frame(pressZ);
+  assert.equal(victoryClose.nativeScreen, 'dialog');
+  assert.equal(frameHash(victoryClose), blank, 'ending close must not reveal 2D hub before credits');
+  assert.equal(victoryGame.frame().nativeScreen, 'credits');
 });

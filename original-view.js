@@ -31,7 +31,7 @@
     return id;
   }
 
-  window.createOriginalView = function createOriginalView(canvas) {
+  window.createOriginalView = function createOriginalView(canvas, checkpointPad) {
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const ctx = canvas.getContext('2d', { alpha: false });
@@ -100,8 +100,19 @@
       for (let row = 0; row < h; row++) {
         const y = (((my + row) % HEIGHT) + HEIGHT) % HEIGHT;
         for (let col = 0; col < w; col++) {
-          const x = (((mx + col) % WIDTH) + WIDTH) % WIDTH;
-          const id = frame.map.tiles[y * WIDTH + x];
+          const index = useRemap
+            ? window.foregroundMapIndex(frame.level, mx + col, my + row)
+            : y * WIDTH + (((mx + col) % WIDTH) + WIDTH) % WIDTH;
+          if (index < 0) continue;
+          const x = index % WIDTH, id = frame.map.tiles[index];
+          const quadrant = useRemap && checkpointPad ? checkpointPad.quadrant(frame.map.tiles, x, y, id) : -1;
+          if (quadrant >= 0) {
+            const pixels = checkpointPad.tiles[quadrant];
+            for (let i = 0; i < 64; i++) {
+              rect(sx + col * size + (i & 7) * scale, sy + row * size + (i >> 3) * scale, scale, scale, pixels[i]);
+            }
+            continue;
+          }
           tile(
             useRemap ? remap(id, x, y, frame) : id,
             sx + col * size,

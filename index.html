@@ -12,6 +12,7 @@
     <main id="game" aria-label="Mad Physicist" data-pixel>
       <canvas id="world" tabindex="-1" aria-label="3D game view" hidden></canvas>
       <canvas id="original" tabindex="-1" aria-label="Mad Physicist title screen"></canvas>
+      <button id="storyContinue" type="button" hidden>Press any key to continue</button>
       <div id="titleChoices" aria-label="Title menu" hidden>
         <button type="button" data-title-choice="start" aria-label="Start game"></button>
         <button type="button" data-title-choice="credits" aria-label="Credits"></button>
@@ -62,8 +63,10 @@
       </div>
       <div id="loadout" class="loadout" aria-label="Equipped artifacts" hidden></div>
       <div id="hint" class="hint" hidden>
-        <span>RMB Walk</span><span>LMB Strike</span><span>Drag Orbit</span>
+        <span><kbd aria-label="Arrow keys">↑ ↓ ← →</kbd> Move</span>
+        <span><kbd>Z</kbd> Interact / Attack</span>
       </div>
+      <div id="autoStatus" class="hint" role="status" aria-label="Auto-play active" hidden>Auto</div>
 
       <section class="touch" id="touch" aria-label="Touch controls" hidden>
         <div class="dpad">
@@ -100,15 +103,23 @@
     <script src="vendor/three.min.js"></script>
     <script src="vendor/fengari.js"></script>
     <script src="cartridge.js"></script>
-    <script src="runtime.js"></script>
+    <script src="runtime.js?v=palace-island"></script>
     <script src="voxel-art.js"></script>
-    <script src="pixel-look.js?v=pixel-cutaway"></script>
-    <script src="renderer.js?v=soft-cutaway"></script>
-    <script src="original-view.js"></script>
+    <script src="pixel-look.js?v=solid-walls"></script>
+    <script src="renderer.js?v=elemental-gate-sprites"></script>
+    <script src="original-view.js?v=palace-island"></script>
     <script src="audio.js"></script>
     <script src="art.js"></script>
     <script src="bitmap-font.js"></script>
-    <script src="navigation.js"></script>
-    <script src="app.js"></script>
+    <script src="navigation.js?v=palace-island"></script>
+    <script src="autoplay-walk.js"></script>
+    <script src="autoplay-thermal.js"></script>
+    <script src="autoplay-skirmish.js"></script>
+    <script src="autoplay-route.js"></script>
+    <script src="autoplay-first-trial.js"></script>
+    <script src="autoplay-passages.js"></script>
+    <script src="autoplay-combat.js"></script>
+    <script src="autoplay.js?v=ending-input"></script>
+    <script src="app.js?v=cluster-fire"></script>
   </body>
 </html>

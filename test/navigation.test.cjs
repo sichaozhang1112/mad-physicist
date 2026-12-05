@@ -11,7 +11,8 @@ function load(context, name) {
 function sandbox(native = false) {
   const context = vm.createContext({ console, atob });
   context.window = context;
-  if (native) for (const source of ['vendor/fengari.js', 'cartridge.js', 'runtime.js']) load(context, source);
+  if (native) for (const source of ['vendor/fengari.js', 'cartridge.js']) load(context, source);
+  load(context, 'runtime.js');
   load(context, 'navigation.js');
   return context;
 }
@@ -107,6 +108,16 @@ test('an unobstructed sloping line spreads its diagonal steps across the entire 
     assert(Math.abs(y - (32 + (24 * (i + 1)) / 61)) <= 0.5);
   }
   assert.deepEqual([f.player.x + 8, f.player.y + 8], [85, 64]);
+});
+
+test('clicking the starfield outside the western palace wall cannot set a destination in the last trial', () => {
+  const ctx = sandbox(true);
+  ctx.MadCartridge.lua += '\ngs=2; pl.cleared[8]=true; loadLevel(7); pl.x=48; pl.y=120';
+  const f = ctx.createGameRuntime().frame();
+  const nav = ctx.createMouseNavigation();
+  assert.equal(f.map.tiles[49 * 240 + 178], 255, 'the adjacent atlas cell still contains native trial floor');
+  assert.equal(nav.setTarget(f, { x: -12, y: 124 }), false);
+  assert.ok(nav.setTarget(f, { x: 84, y: 124 }), 'nearby floor inside the palace stays walkable');
 });
 
 test('one destination routes the full footprint around a wall; a one-tile opening is too narrow', () => {

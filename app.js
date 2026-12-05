@@ -4,13 +4,16 @@
   const flatCanvas = $('original');
   const modal = $('modal');
   const audio = window.createGameAudio();
-  const original = window.createOriginalView(flatCanvas);
+  const original = window.createOriginalView(flatCanvas, window.checkpointPad);
   const navigation = window.createMouseNavigation();
+  let autoPlayer = null;
+  let storyConfirmed = false;
   let pendingStrike = null;
   const keys = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, KeyZ: 4, KeyX: 5, KeyA: 6, KeyS: 7 };
   // Preserve quick taps and releases between two 60 Hz cartridge frames.
   const inputs = Array.from({ length: 8 }, () => ({ sources: new Set(), edges: [], down: false }));
   function setInput(index, source, down) {
+    if (autoPlayer) return;
     const input = inputs[index];
     const wasDown = input.sources.size > 0;
     if (down) input.sources.add(source);
@@ -164,6 +167,7 @@
   function resetInput() {
     navigation.cancel();
     pendingStrike = null;
+    storyConfirmed = false;
     releaseGesture();
     titleChoice = null;
     for (const input of inputs) {
@@ -183,6 +187,7 @@
   window.addEventListener('keydown', unlockOnGesture, true);
 
   function beginGame() {
+    autoPlayer = null;
     resetInput();
     runtime = window.createGameRuntime();
     frame = runtime.frame([]);
@@ -195,12 +200,18 @@
     needsDraw = true;
     closePanel();
     updateHud(performance.now());
+    drawFrame();
   }
   function playSounds(snapshot) {
     for (const event of snapshot.sounds) audio[event.op](...event.args);
   }
   function activeCanvas() {
     return frame?.nativeScreen || flat ? flatCanvas : canvas;
+  }
+  function drawFrame() {
+    if (frame.nativeScreen || flat) original.draw(frame);
+    else if (frame.level) renderer.draw(frame);
+    needsDraw = false;
   }
   function updateHud(now) {
     const native = frame.nativeScreen;
@@ -209,7 +220,11 @@
     canvas.hidden = active !== canvas;
     flatCanvas.hidden = active !== flatCanvas;
     $('titleChoices').hidden = native !== 'title' || frame.scene !== 'menu' || !!panel;
+    const story = frame.dialog;
+    const canContinue = story?.id === 1 || (story?.id === 8 && story.elapsed >= story.duration);
+    $('storyContinue').hidden = native !== 'dialog' || !!panel || !canContinue;
     $('statusBar').hidden = !inRoom;
+    $('autoStatus').hidden = !autoPlayer || !!panel || story?.id === 1;
     $('touch').hidden = !inRoom || !!panel;
     if (native) {
       const label =
@@ -249,7 +264,7 @@
       setText($('location'), locations[frame.level]);
     }
     $('location').classList.toggle('show', now < locationUntil && !frame.dialog && !frame.boss && !panel);
-    $('hint').hidden = now >= hintUntil || !!frame.dialog || !!panel;
+    $('hint').hidden = !!autoPlayer || now >= hintUntil || !!frame.dialog || !!panel;
     const stamp = frame.artifacts.map((a) => [a.owned, a.mode, a.active, a.cooldown > 0].join()).join('|');
     if (priorLoadout !== stamp) {
       priorLoadout = stamp;
@@ -324,7 +339,7 @@
     flat = !flat;
     canvas.hidden = flat;
     flatCanvas.hidden = !flat;
-    needsDraw = true;
+    drawFrame();
   }
   function menuButton(action, label, hint = '', primary = false) {
     return (
@@ -349,6 +364,7 @@
     $('touch').hidden = true;
     $('pause').hidden = true;
     $('hint').hidden = true;
+    $('autoStatus').hidden = true;
     $('location').classList.remove('show');
     modal.hidden = false;
     const back = '<button class="back" type="button" data-action="pause">Back</button>';
@@ -371,7 +387,6 @@
         body =
           '<div class="menu-list">' +
           menuButton('resume', 'Resume', 'Esc', true) +
-          (canSkip() ? menuButton('next', 'Next checkpoint', 'N') : '') +
           menuButton('sound', muted ? 'Unmute sound' : 'Mute sound') +
           menuButton('credits', 'Credits') +
           menuButton('restart', 'Restart game') +
@@ -412,13 +427,14 @@
     if (!canSkip()) return;
     const next = runtime.nextCheckpoint();
     if (!next) return;
+    autoPlayer = null;
     resetInput();
     frame = next;
     if (panel) closePanel();
     playSounds(next);
     hintUntil = 0;
-    needsDraw = true;
     updateHud(performance.now());
+    drawFrame();
   }
   function resizeInterface() {
     const { width, height } = $('game').getBoundingClientRect();
@@ -435,7 +451,6 @@
     const act = e.target.closest('[data-action]')?.dataset.action;
     if (act === 'resume') closePanel();
     else if (act === 'new') beginGame();
-    else if (act === 'next') nextCheckpoint();
     else if (act === 'sound') {
       muted = !muted;
       audio.setMuted(muted);
@@ -467,6 +482,7 @@
     return (
       frame &&
       !panel &&
+      !autoPlayer &&
       frame.scene === 'play' &&
       frame.level > 0 &&
       !frame.nativeScreen &&
@@ -475,6 +491,10 @@
     );
   }
   function clickSword(point) {
+    if (frame.dialog?.id === 1) {
+      confirmStory();
+      return;
+    }
     navigation.cancel();
     if (!canAct()) {
       tap(4, 'canvas-click');
@@ -490,7 +510,33 @@
     pendingStrike = { point, turn: Boolean(turn || inputs[4].down) };
     hintUntil = 0;
   }
+  function advanceFrame(buttons, aim, turnIntroPage = false) {
+    const previousDialog = frame.dialog?.id;
+    frame = runtime.frame(buttons, aim, turnIntroPage);
+    playSounds(frame);
+    const dialog = frame.dialog?.id;
+    if (dialog !== previousDialog && (dialog === 1 || dialog === 8)) {
+      if (dialog === 8) autoPlayer = null;
+      resetInput();
+    }
+  }
+  function confirmStory() {
+    if (!$('storyContinue').hidden) storyConfirmed = true;
+  }
+  $('storyContinue').addEventListener('click', confirmStory);
   function simulate() {
+    const dialog = frame.dialog?.id;
+    if (dialog === 8 || (dialog === 1 && storyConfirmed)) {
+      const pressed = storyConfirmed;
+      storyConfirmed = false;
+      advanceFrame([false, false, false, false, pressed], undefined, dialog === 1);
+      return pressed;
+    }
+    if (autoPlayer) {
+      const { buttons, aim } = autoPlayer.step(frame);
+      advanceFrame(buttons, aim);
+      return false;
+    }
     const buttons = frameInput();
     if (!canAct()) {
       pendingStrike = null;
@@ -510,8 +556,7 @@
         buttons[3] = dx > 0;
       }
     }
-    frame = runtime.frame(buttons, strike?.point);
-    playSounds(frame);
+    advanceFrame(buttons, strike?.point);
     if (strike?.turn && canAct() && !frame.player.stun) {
       strike.turn = false;
       return true; // Present the turned standing pose before consuming the sword press.
@@ -520,7 +565,7 @@
     return false;
   }
   function worldPointer(event) {
-    if (fatal || panel) return;
+    if (fatal || panel || frame.dialog?.id === 8) return;
     const surface = event.currentTarget;
     if (!gesture) {
       if (event.type !== 'pointerdown' || !(event.buttons & 3)) return;
@@ -640,7 +685,22 @@
     el.addEventListener('lostpointercapture', release);
   }
   window.addEventListener('keydown', (e) => {
-    if (fatal || e.altKey || e.metaKey || e.ctrlKey) return;
+    if (fatal) return;
+    if (!panel && (frame?.dialog?.id === 1 || frame?.dialog?.id === 8)) {
+      if (!e.altKey && !e.metaKey && !e.ctrlKey) e.preventDefault();
+      if (!e.repeat) confirmStory();
+      return;
+    }
+    if (e.altKey || e.metaKey || e.ctrlKey) return;
+    if (e.code === 'KeyP' && !panel && frame?.scene !== 'credits') {
+      e.preventDefault();
+      if (!e.repeat) {
+        resetInput();
+        autoPlayer = autoPlayer ? null : window.createAutoPlayer();
+        updateHud(performance.now());
+      }
+      return;
+    }
     if (e.code === 'Escape') {
       e.preventDefault();
       if (!e.repeat) {
@@ -717,11 +777,7 @@
         }
         updateHud(time);
       }
-      if (!panel || needsDraw) {
-        if (frame.nativeScreen || flat) original.draw(frame);
-        else if (frame.level) renderer.draw(frame);
-        needsDraw = false;
-      }
+      if (!panel || needsDraw) drawFrame();
       lastTime = time;
       requestAnimationFrame(tick);
     } catch (error) {
@@ -729,7 +785,8 @@
     }
   }
   try {
-    renderer = window.createVoxelRenderer(canvas);
+    const fireStyle = new URLSearchParams(window.location.search).get('fire') || undefined;
+    renderer = window.createVoxelRenderer(canvas, { fireStyle });
     renderer.setLavaStyle(lavaStyle);
     beginGame();
     requestAnimationFrame(tick);

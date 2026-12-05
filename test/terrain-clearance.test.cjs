@@ -1,5 +1,4 @@
-// GPU fixture: the player was fully visible yet appeared embedded in a foreground wall.
-// A plain geometry intersection test cannot detect the missing floor around the soles.
+// Compare the final game pixels with and without real foreground piers.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,7 +18,7 @@ const browser = [
 ].find((file) => file && fs.existsSync(file));
 
 test(
-  'foreground walls fade in circular pixel-art bands while rear walls stay solid and the deck remains visible',
+  'foreground piers occlude the student, floor and collectibles while passable terrain stays flat',
   {
     skip: browser
       ? false

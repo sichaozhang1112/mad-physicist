@@ -135,3 +135,19 @@ test('a failed boss attempt can retry the final checkpoint, while victory retain
   assert.equal(won.nextCheckpoint(), null);
   assert.equal(context.createGameRuntime({ startInClassroom: true }).frame().level, 1);
 });
+
+test('walking through a pad plays a single expanding ring at the new spawn', () => {
+  const game = stagedGame('loadLevel(1); pl.x=43*8; pl.y=8*8');
+  let frame = game.frame();
+  assert.equal(frame.level, 1);
+  for (let i = 0; i < 10 && frame.level === 1; i++) frame = game.frame([false, false, false, true]);
+  assert.equal(frame.level, 2);
+  const x = frame.player.x + frame.player.w / 2, y = frame.player.y + frame.player.h / 2;
+  const ring = () => frame.draws.find(d => d.op === 'circb' &&
+    d.args[0] === x - frame.camera.x && d.args[1] === y - frame.camera.y);
+  assert.equal(ring()?.args[2], 3);
+  for (let i = 0; i < 16; i++) frame = game.frame();
+  assert.equal(ring()?.args[2], 11);
+  for (let i = 0; i < 16; i++) frame = game.frame();
+  assert.equal(ring(), undefined);
+});

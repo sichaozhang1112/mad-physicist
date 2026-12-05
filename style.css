@@ -194,6 +194,14 @@ button:focus-visible,
 .hint kbd {
   color: var(--gold);
 }
+#autoStatus {
+  display: block;
+  top: max(4rem, env(safe-area-inset-top));
+  right: calc(max(4rem, env(safe-area-inset-right)) + max(16rem, 40px) + 3rem);
+  bottom: auto;
+  left: auto;
+  transform: none;
+}
 .loadout {
   position: absolute;
   left: max(6rem, env(safe-area-inset-left));
@@ -542,7 +550,20 @@ button:focus-visible,
 .narrow-grid .hint {
   gap: 3rem;
 }
+.narrow-grid #autoStatus {
+  top: calc(max(4rem, env(safe-area-inset-top)) + 45rem);
+  right: max(4rem, env(safe-area-inset-right));
+}
 
+#storyContinue {
+  position: absolute;
+  bottom: var(--equipment-bottom);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3rem 5rem;
+  color: var(--pale);
+  white-space: nowrap;
+}
 /* Mirror the cartridge's 240 × 136 letterbox for mouse and keyboard title choices. */
 #titleChoices {
   position: absolute;

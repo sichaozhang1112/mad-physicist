@@ -138,7 +138,7 @@
       count: colors.length
     };
   }
-  window.createPixelLook = function createPixelLook(T, renderer) {
+  window.createPixelLook = function createPixelLook(T, renderer, wallCutaway) {
     const tables = colorTables(T);
     const target = new T.WebGLRenderTarget(1, 1, {
       minFilter: T.NearestFilter,
@@ -148,17 +148,18 @@
     });
     target.texture.colorSpace = T.SRGBColorSpace;
     target.texture.generateMipmaps = false;
-    const reveal = target.clone();
-    reveal.scissorTest = true;
+    const reveal = wallCutaway ? target.clone() : null;
+    if (reveal) reveal.scissorTest = true;
     const aperture = new T.Vector4();
     const material = new T.ShaderMaterial({
+      defines: wallCutaway ? { WALL_CUTAWAY: 1 } : {},
       depthTest: false,
       depthWrite: false,
       toneMapped: false,
       extensions: { derivatives: true },
       uniforms: {
         sceneColor: { value: target.texture },
-        revealedColor: { value: reveal.texture },
+        revealedColor: { value: reveal?.texture ?? null },
         aperture: { value: aperture },
         inkTable: { value: tables.lookup },
         inkColors: { value: tables.colors },
@@ -198,6 +199,7 @@
         }
         void main(){
           vec3 scene=paletteInk(displayRGB(texture2D(sceneColor,texCoord).rgb));
+          #ifdef WALL_CUTAWAY
           vec3 behind=paletteInk(displayRGB(texture2D(revealedColor,texCoord).rgb));
           float radius=distance(gl_FragCoord.xy,aperture.xy);
           // Six opacity bands. Only the boundary between neighbouring bands interlocks by one pixel.
@@ -208,6 +210,9 @@
           else if(band<5. && any(notEqual(scene,behind)))
             color=inkColor(lookupInks(mix(behind,scene,band/5.)).r);
           gl_FragColor=vec4(color,1.);
+          #else
+          gl_FragColor=vec4(scene,1.);
+          #endif
         }`
     });
     const stage = new T.Scene();
@@ -219,13 +224,15 @@
       begin(w, h, student, pixelsPerUnit) {
         if (target.width !== w || target.height !== h) {
           target.setSize(w, h);
-          reveal.setSize(w, h);
+          reveal?.setSize(w, h);
         }
+        renderer.setRenderTarget(target);
+        if (!reveal) return;
         aperture.set(
           ((student.x + 1) * w) / 2,
           ((student.y + 1) * h) / 2,
-          0.65 * pixelsPerUnit,
-          1.7 * pixelsPerUnit
+          0.73 * pixelsPerUnit,
+          1.9 * pixelsPerUnit
         );
         // Leave the adjacent texels available for paletteInk's screen-space derivatives.
         const extent = Math.ceil(aperture.w) + 2;
@@ -235,7 +242,6 @@
           2 * extent + 1,
           2 * extent + 1
         );
-        renderer.setRenderTarget(target);
       },
       beginReveal() {
         renderer.setRenderTarget(reveal);

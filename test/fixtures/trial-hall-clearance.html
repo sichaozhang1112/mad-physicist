@@ -42,7 +42,6 @@
           if (!s.overrideMaterial && c.layers.mask & 1 && s.children.some((o) => o.isGroup)) {
             scene = s;
             camera = c;
-            // Preserve the real feature-depth mask; toggle only the final color contribution.
             for (const o of omit)
               if (o.visible) {
                 o.visible = false;
@@ -57,20 +56,21 @@
     const cart = window.MadCartridge;
     const original = cart.lua;
     const view = createVoxelRenderer(document.getElementById('world'));
-    function room(id) {
+    function room(id, setup = '') {
       cart.lua =
         original +
         '\nlocal play=TIC; local boot=true; function TIC() ' +
         'if boot then boot=false; gs=2; pl.cleared[8]=true; loadLevel(' +
         id +
-        ') end; play() end';
+        '); ' + setup + ' end; play() end';
       try {
         return createGameRuntime();
       } finally {
         cart.lua = original;
       }
     }
-    const game = room(7);
+    // Put a native collectible behind the next pier, outside the student's immediate vicinity.
+    const game = room(7, 'table.insert(eMng,keyItem(116,239,0,0))');
     let frame = game.frame([]);
     for (let i = 0; i < 51; i++) frame = game.frame([false, true]);
     check(
@@ -85,6 +85,10 @@
     check(floor, 'Missing real terrain mesh');
     const x = (frame.player.x + 8) / 8,
       z = (frame.player.y + 8) / 8;
+    const actors = scene.getObjectsByProperty('isPoints', true).filter((o) => o.visible);
+    const student = actors.find((o) => o.geometry.userData.poseWalk);
+    const key = actors.find((o) => o.position.x === x && o.position.z === z + 8);
+    check(student && key, 'The student and the test key must be drawn in the hub corridor');
     const probe = new THREE.Mesh(
       new THREE.PlaneGeometry(2.25, 2.25),
       new THREE.MeshBasicMaterial({ color: 0xff00ce, side: THREE.DoubleSide, depthWrite: false })
@@ -130,100 +134,31 @@
         tile === 83 && hit.distance < ray.ray.origin.distanceTo(boots),
         'A real foreground pier must occlude the boots'
       );
-      const visible = changed(pixels([probe]), pixels([]));
-      const unobstructed = changed(pixels([floor, probe]), pixels([floor]));
+      const pierView = pixels([probe]);
+      const clearView = pixels([floor, probe]);
+      const visible = changed(pierView, pixels([]));
+      const unobstructed = changed(clearView, pixels([floor]));
       check(
-        unobstructed > 50 && visible >= unobstructed * 0.8,
-        'A floating player silhouette is insufficient: visible floor ' + visible + '/' + unobstructed
+        unobstructed > 50 && visible === 0,
+        'The foreground pier must block the floor at the student: ' + visible + '/' + unobstructed
       );
-      // The next pier bank is in view but has no student behind it. It must remain a wall.
-      probe.position.z = z + 8;
-      const farVisible = changed(pixels([probe]), pixels([]));
-      const farUnblocked = changed(pixels([floor, probe]), pixels([floor]));
+      const studentVisible = changed(pierView, pixels([probe, student]));
+      const wholeStudent = changed(clearView, pixels([floor, probe, student]));
       check(
-        farUnblocked > 50 && farVisible < farUnblocked * 0.35,
-        'An unrelated pier must remain opaque: visible floor ' + farVisible + '/' + farUnblocked
+        wholeStudent > 50 && studentVisible > 0 && studentVisible < wholeStudent * 0.5,
+        'Only the part of the student that rises above the pier should show: ' + studentVisible + '/' + wholeStudent
       );
-      probe.position.z = z;
+      const keyVisible = changed(pierView, pixels([probe, key]));
+      const wholeKey = changed(clearView, pixels([floor, probe, key]));
+      check(wholeKey > 20 && keyVisible === 0, 'The other pier must fully hide the key: ' + keyVisible + '/' + wholeKey);
       omit = [];
     }
     scene.remove(probe);
     probe.geometry.dispose();
     probe.material.dispose();
 
-    // Read the displayed colors so both a binary checkerboard and a continuous blur can be detected.
-    const body = new THREE.Vector3(x, 0.85, z);
-    const direction = camera.getWorldDirection(new THREE.Vector3());
-    const size = gpu.getDrawingBufferSize(new THREE.Vector2());
-    const center = body.clone().project(camera);
-    const scale = size.y / (camera.top - camera.bottom);
-    const panel = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), floor.children[0].material);
-    panel.geometry.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(12), 3));
-    for (const name of ['pane', 'lavaShore', 'fixture']) {
-      panel.geometry.setAttribute(name, new THREE.Float32BufferAttribute([0, 0, 0, 0], 1));
-    }
-    const backing = new THREE.Mesh(panel.geometry, new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    for (const o of [panel, backing]) o.quaternion.copy(camera.quaternion);
-    // Uniform swatches isolate the transparency ramp from nearby enemies and patterned terrain.
-    const scenery = scene.children.filter((o) => o.isGroup || o.isMesh);
-    scene.remove(...scenery);
-    scene.add(panel, backing);
-    backing.position.copy(body).addScaledVector(direction, 5);
-    panel.position.copy(body).addScaledVector(direction, -8);
-    const foreground = pixels([]);
-    panel.visible = false;
-    const background = pixels([]);
-    panel.visible = true;
-    panel.position.copy(body).addScaledVector(direction, 3);
-    const rear = pixels([]);
-    function redAt(image, radius, angle) {
-      const col = Math.floor((1 + center.x) * size.x / 2 + radius * scale * Math.cos(angle));
-      const row = Math.floor((1 + center.y) * size.y / 2 + radius * scale * Math.sin(angle));
-      return image[4 * (row * size.x + col)];
-    }
-    const dark = redAt(rear, 3.5, 0), light = redAt(background, 0, 0);
-    check(light - dark > 150, 'The white backing must contrast with the black hull panel');
-    const halfRadii = [];
-    const fadeShades = new Set();
-    for (let i = 0; i < 8; i++) {
-      const angle = i * Math.PI / 4;
-      const ramp = [];
-      for (let pixel = 0; pixel <= 3.5 * scale; pixel++) {
-        const radius = pixel / scale;
-        check(redAt(rear, radius, angle) === dark, 'A wall behind the student must remain opaque');
-        ramp.push((redAt(foreground, radius, angle) - dark) / (light - dark));
-      }
-      check(ramp[0] > 0.95 && ramp.at(-1) < 0.05, 'The opening must have a clear center and solid exterior');
-      const midtones = ramp.filter((t) => t > 0.05 && t < 0.95);
-      check(
-        midtones.length >= 0.4 * scale && new Set(midtones).size >= 3,
-        'The wall needs several visible intermediate shades in direction ' + i
-      );
-      for (const shade of midtones) fadeShades.add(shade);
-      // Adjacent inks may interleave at a band's edge as the wall becomes opaque.
-      const bands = [...new Set(ramp)].sort((a, b) => a - b);
-      let lowestBand = bands.length - 1;
-      for (const shade of ramp) {
-        const band = bands.indexOf(shade);
-        check(band <= lowestBand + 1, 'A radial band must only interleave with its immediate neighbor');
-        lowestBand = Math.min(lowestBand, band);
-      }
-      halfRadii.push(ramp.findIndex((t) => t < 0.5));
-    }
-    check(
-      fadeShades.size <= 7,
-      'The circular fade must share a short pixel-art ramp across directions. Midtones found: ' + fadeShades.size
-    );
-    check(
-      Math.max(...halfRadii) - Math.min(...halfRadii) <= 3,
-      'Half-opacity must occur at the same screen radius on axes and diagonals: ' + halfRadii
-    );
-    scene.remove(panel, backing);
-    scene.add(...scenery);
-    panel.geometry.dispose();
-    backing.material.dispose();
-    function height(tx, tz, u = 3.5 / 8, v = 3.5 / 8) {
-      const ray = new THREE.Raycaster(new THREE.Vector3(tx + u, 5, tz + v), new THREE.Vector3(0, -1, 0));
+    function height(tx, tz, u = 3.5 / 8, v = 3.5 / 8, fromY = 5) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(tx + u, fromY, tz + v), new THREE.Vector3(0, -1, 0));
       return ray.intersectObjects(floor.children, false)[0].point.y;
     }
     frame = room(1).frame([]);
@@ -232,7 +167,7 @@
     const deckHit = underPost.intersectObjects(floor.children, false)[0];
     check(
       deckHit && Math.abs(deckHit.point.y) < 0.0001,
-      'Seeing through the classroom doorpost must reveal its deck, not empty space'
+      'The classroom doorpost must sit on the deck'
     );
     check(
       frame.map.tiles[4 * 240 + 10] === 37 && frame.map.tiles[4 * 240 + 11] === 38,
@@ -242,7 +177,8 @@
       height(10, 4) < 0.04 && height(11, 4) > 0.9,
       'The painted passable console must stay flat beside its solid neighbor'
     );
-    frame = room(6).frame([]);
+    const thermalRoom = room(6);
+    frame = thermalRoom.frame([]);
     view.draw(frame);
     for (const [tx, tz, id] of [
       [12, 8, 182],
@@ -252,20 +188,34 @@
         frame.map.tiles[(tz + frame.map.y) * 240 + tx + frame.map.x] === id,
         'Wrong original hazard strip'
       );
-      for (let i = 0; i < 8; i++)
-        for (let j = 0; j < 8; j++)
-          check(
-            height(tx, tz, (i + 0.5) / 8, (j + 0.5) / 8) < 0.04,
-            'A traversable strip must remain below the student soles'
-          );
+      check(height(tx, tz, 0.5, 0.42) > 2.5, 'The thermal gate needs an overhead frame');
+      check(height(tx, tz, 0.5, 0.42, 2.29) > 2, 'A closed panel must span the doorway');
+      check(height(tx, tz, 0.02, 0.5) < 0.04, 'The edge of the elemental strip must stay at deck height');
     }
     check(height(12, 6) > 1, 'The solid emitter should retain its height');
+    const fireTile = (frame.map.y + 8) * 240 + frame.map.x + 12;
+    for (let i = 0; i < 16 && frame.map.tiles[fireTile] === 182; i++) frame = thermalRoom.frame([]);
+    check(frame.map.tiles[fireTile] === 255, 'The cartridge should retract this section of the fire gate');
+    view.draw(frame);
+    check(height(12, 8, 0.5, 0.42) > 2.5, 'The lintel must remain when the gate opens');
+    check(height(12, 8, 0.5, 0.42, 2.29) < 0.04, 'A retracted fire gate must leave a visible opening');
+    // These are adjacent atlas cells, seen at the western portal and from the opposite trial.
+    for (const [id, pose] of [[7, 'pl.x=32; pl.y=120'], [16, 'pl.x=232; pl.y=72']]) {
+      frame = room(id, pose).frame([]);
+      view.draw(frame);
+      for (const [atlasX, owner] of [[179, 16], [180, 7]]) {
+        const origin = new THREE.Vector3(atlasX - frame.map.x + 0.5, 5, 49 - frame.map.y + 0.5);
+        const ray = new THREE.Raycaster(origin, new THREE.Vector3(0, -1, 0));
+        const hasSurface = ray.intersectObjects(floor.children, false).length > 0;
+        check(hasSurface === (id === owner), 'Only room ' + owner + ' should have terrain at (' + atlasX + ',49)');
+      }
+    }
     gpu.shadowMap.autoUpdate = true;
     frame = trial;
     view.draw(frame);
     view.orbit(Math.PI / 0.007, 0);
     document.getElementById('result').textContent =
-      'PASS: visible hub deck, circular foreground fade, solid rear wall, passable panel and thermal strips';
+      'PASS: solid foreground piers, passable panel and thermal strips';
   } catch (error) {
     document.getElementById('result').textContent = 'FAIL: ' + error.message;
     console.error(error);

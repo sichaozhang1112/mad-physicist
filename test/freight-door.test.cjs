@@ -113,3 +113,83 @@ for (const spec of [
       'the whole student can pass through the open run');
   });
 }
+
+test('flammable deck and retracting fire gates use the enemy burn frames on both map axes', (t) => {
+  const sculpt = context.createCartSculpt;
+  const burnId = new WeakMap();
+  let freezeGeometry;
+  context.createCartSculpt = (...args) => {
+    const geometry = sculpt(...args);
+    if (args[0] === 210 || args[0] === 211) burnId.set(geometry, args[0]);
+    if (args[0] === 212) freezeGeometry = geometry;
+    return geometry;
+  };
+  t.after(() => { context.createCartSculpt = sculpt; });
+
+  function room(id, setup) {
+    const cart = context.MadCartridge, source = cart.lua;
+    cart.lua += `\nlocal simulate=TIC; function TIC() if t==0 then gs=2; loadLevel(${id}); ${setup} end; simulate() end`;
+    try {
+      return context.createGameRuntime();
+    } finally {
+      cart.lua = source;
+    }
+  }
+  function flamesAt(x, z) {
+    const result = [];
+    world.traverseVisible(o => {
+      if (!o.isPoints || !burnId.has(o.geometry)) return;
+      const p = o.getWorldPosition(new T.Vector3());
+      if (Math.floor(p.x) === x && Math.floor(p.z) === z) result.push(o.geometry);
+    });
+    return result;
+  }
+  function tileAt(frame, x, z) {
+    return frame.map.tiles[(frame.map.y + z) * 240 + frame.map.x + x];
+  }
+  for (const style of ['original', 'tall', 'cluster']) {
+    const options = style === 'cluster' ? undefined : { fireStyle: style };
+    const renderer = context.createVoxelRenderer({ style: {}, clientWidth: 960, clientHeight: 640 }, options);
+    const lesson = room(6, 'pl.x=180; pl.y=68; pl.fwd={1,0}; aMng[1]=theGr; aMng[2]=theTM; aMng[3]=theKW');
+    const templates = new Map();
+    for (let tick = 1; tick <= 60; tick++) {
+      // Release the native Kelvin heat shot at the ranger on (27,9).
+      const frame = lesson.frame([false, false, false, false, false, tick === 5]);
+      if (![15, 29, 30, 59, 60].includes(tick)) continue;
+      renderer.draw(frame);
+      const ranger = frame.entities.find(e => e.kind === 'ranger' && e.x === 216 && e.y === 72);
+      assert.ok(ranger.fire > 0, 'the reference flame must come from a real heat hit');
+      const id = 210 + Math.floor(tick / 30) % 2;
+      const [reference] = flamesAt(27, 9);
+      assert.equal(burnId.get(reference), id, 'the native burn toggles cartridge frames every 30 ticks');
+      templates.set(id, reference);
+      const gate = flamesAt(16, 8);
+      const closed = tick === 15 || tick >= 59;
+      assert.equal(tileAt(frame, 16, 8), closed ? 182 : 255, 'verify the native open/closed state');
+      if (closed) {
+        assert.ok(gate.includes(reference), style + ': the closed gate should use the burning ranger’s flame');
+        if (style === 'cluster') assert.equal(gate.length, 3, 'fire gates use the selected cluster by default');
+      } else {
+        assert.equal(gate.length, 0, 'retracted gate tiles must stop emitting fire');
+      }
+      assert.equal(tileAt(frame, 14, 8), 164);
+      const crystals = world.getObjectsByProperty('geometry', freezeGeometry);
+      assert.ok(freezeGeometry && crystals.some(o => o.visible && o.position.x === 14.5 && o.position.z === 8.5),
+        'the ice gate should display the cartridge freeze pose in its active cell');
+      assert.equal(flamesAt(14, 8).length, 0, 'the neighbouring ice gate must not catch fire');
+    }
+
+    const trial = room(11, 'pl.x=56; pl.y=128');
+    for (let tick = 1; tick <= 30; tick++) {
+      const frame = trial.frame();
+      if (tick !== 1 && tick !== 30) continue;
+      renderer.draw(frame);
+      const geometry = templates.get(tick === 1 ? 210 : 211);
+      assert.deepEqual([tileAt(frame, 7, 12), tileAt(frame, 5, 24), tileAt(frame, 11, 13)], [166, 80, 16]);
+      assert.ok(flamesAt(7, 12).includes(geometry), style + ': a horizontal fire gate must match');
+      assert.ok(flamesAt(5, 24).includes(geometry), style + ': burning floor must match');
+      if (style === 'cluster') assert.equal(flamesAt(5, 24).length, 3, 'floor fire shares the default cluster');
+      assert.equal(flamesAt(11, 13).length, 0, 'molten lava keeps its own surface');
+    }
+  }
+});

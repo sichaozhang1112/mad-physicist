@@ -1,6 +1,27 @@
 // The cartridge owns simulation and progression. This adapter supplies the TIC-80
 // calls it uses and presents its world state to the 3D renderer in cartridge pixels.
 (() => {
+  // Each exit is a 2x2 assembly. Its lower tiles also appear as ordinary decking.
+  window.checkpointPad = {
+    quadrant(tiles, x, y, id) {
+      if (id !== 230 && id !== 231 && id !== 246 && id !== 247) return -1;
+      const right = id & 1, bottom = Number(id >= 246);
+      const left = (x - right + 240) % 240, top = (y - bottom + 136) % 136;
+      const next = (left + 1) % 240, below = ((top + 1) % 136) * 240;
+      return tiles[top * 240 + left] === 230 && tiles[top * 240 + next] === 231 &&
+        tiles[below + left] === 246 && tiles[below + next] === 247 ? bottom * 2 + right : -1;
+    },
+    tiles: Array.from({ length: 4 }, (_, quadrant) => Uint8Array.from({ length: 64 }, (_, i) => {
+      const x = (quadrant & 1) * 8 + (i & 7) - 7.5;
+      const y = (quadrant >> 1) * 8 + (i >> 3) - 7.5;
+      const radius = Math.hypot(x, y);
+      if (radius > 7.7) return 10;
+      if (radius > 6.5) return 13;
+      if (radius > 5.3) return Math.min(Math.abs(x), Math.abs(y)) < 1 ? 15 : 8;
+      if (Math.abs(x) + Math.abs(y) < 3) return 15;
+      return radius > 4.5 ? 9 : 7;
+    }))
+  };
   const rooms = [
     [0, 0],
     [48, 34],
@@ -20,6 +41,15 @@
     [34, 35],
     [32, 35]
   ];
+
+  // The palace is its own island. Its west wall touches Trial III in the packed TIC map.
+  window.foregroundMapIndex = function foregroundMapIndex(level, x, y) {
+    const col = ((x % 240) + 240) % 240, row = ((y % 136) + 136) % 136;
+    const inPalace = col >= 180 && col < 180 + rooms[7][0] && row >= 34 && row < 34 + rooms[7][1];
+    if (inPalace !== (level === 7)) return -1;
+    if (level === 7 && (x !== col || y !== row)) return -1;
+    return row * 240 + col;
+  };
 
   const sceneBridge = `
     -- Mark the objects created by the cartridge without changing their update methods.
@@ -150,8 +180,9 @@
       return true
     end
 
-    function stepCartridge(x, y)
+    function stepCartridge(turnIntroPage, x, y)
       local overlay = uiManager[#uiManager]
+      if turnIntroPage and overlay.id == 1 then overlay.ti = overlay.maxT end
       local screen = gs == 0 and "title" or gs == 1 and "credits" or overlay.id and "dialog"
       viewLayer(gs == 2 and "world" or "menu", screen)
       aimX, aimY, aimRoom = x, y, curLevel
@@ -405,18 +436,44 @@
     if (startInClassroom) run('gs = 2; loadLevel(1)', '@classroom-start.lua');
     lua.lua_getglobal(L, to_luastring('stepCartridge'));
     const step = lauxlib.luaL_ref(L, lua.LUA_REGISTRYINDEX);
-    function advance(input = [], aim) {
-      previous = buttons;
+    let arrival;
+    function advance(input = [], aim, turnIntroPage = false) {
+      // Each manual page turn is a fresh press, even on consecutive ticks.
+      const pageTurn = turnIntroPage && frame?.dialog?.id === 1;
+      previous = pageTurn ? [] : buttons;
       buttons = Array.from(input);
+      if (pageTurn) buttons[4] = true;
+      const previousLevel = frame?.level;
       tick++;
       frame = { draws: [], entities: [], sounds: [], artifacts: [], dialog: null, nativeScreen: null };
       lua.lua_rawgeti(L, lua.LUA_REGISTRYINDEX, step);
+      lua.lua_pushboolean(L, pageTurn);
       const aimed = Number.isFinite(aim?.x) && Number.isFinite(aim?.y);
       if (aimed) {
         lua.lua_pushnumber(L, aim.x);
         lua.lua_pushnumber(L, aim.y);
       }
-      check(lua.lua_pcall(L, aimed ? 2 : 0, 0, 0));
+      check(lua.lua_pcall(L, aimed ? 3 : 1, 0, 0));
+      // FullScreenDialog:draw() returns before cls(0) on the frame it closes, leaving the
+      // pre-transition 2D world and HUD un-cleared behind it. Keep that closing frame dark.
+      if (frame.nativeScreen === 'dialog' && !frame.draws.some((d) => d.layer === 'hud' && d.op === 'cls')) {
+        frame.draws = [{ op: 'cls', args: [0], layer: 'hud', owner: null }];
+      }
+      if (previousLevel > 0 && frame.level > 0 && frame.level !== previousLevel) {
+        arrival = { x: frame.player.x + frame.player.w / 2, y: frame.player.y + frame.player.h / 2, tick };
+      }
+      if (arrival && tick - arrival.tick < 32 && !frame.nativeScreen) {
+        const age = tick - arrival.tick;
+        const x = Math.round(arrival.x - frame.camera.x), y = Math.round(arrival.y - frame.camera.y);
+        frame.draws.push({ layer: 'world', op: 'circb', args: [x, y, 3 + Math.floor(age / 2), age < 12 ? 15 : 9] });
+        for (let j = 0; j < 8; j++) {
+          const angle = j * Math.PI / 4 + age * 0.045;
+          const radius = 13 - age / 3;
+          frame.draws.push({ layer: 'world', op: 'pix', args: [
+            x + Math.round(Math.cos(angle) * radius), y + Math.round(Math.sin(angle) * radius), 15
+          ] });
+        }
+      }
       return frame;
     }
     return {
