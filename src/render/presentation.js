@@ -91,7 +91,7 @@
     return mesh;
   }
 
-  window.createVoxelPresentation = function createVoxelPresentation() {
+  window.createVoxelPresentation = function createVoxelPresentation(splats, pixelLook) {
     const scene = new T.Scene(),
       camera = new T.OrthographicCamera(-120, 120, 68, -68, 1, 600);
     scene.background = new T.Color('#100c1c');
@@ -111,14 +111,24 @@
         parent.add(mesh);
         return mesh;
       },
-      text: (...args) => lettering(cube, material, ...args)
+      text: (...args) => lettering(cube, material, ...args),
+      splats,
+      tentacle: (parent, points, options) => window.createVoxelTentacle(parent, points, options, splats),
+      sculpt(parent, id, w, h, keyColor, shape, x, y, z, scale, angle = 0) {
+        const model = new T.Points(window.createCartSculpt(id, w, h, keyColor, shape), splats);
+        model.position.set(x, -y, z);
+        model.rotation.y = angle;
+        model.scale.setScalar(scale);
+        parent.add(model);
+        return model;
+      }
     };
     const set = new T.Group();
     // Cabinet projection keeps printed lines aligned while exposing the edges of raised type.
     set.matrixAutoUpdate = false;
     set.matrix.set(1, 0, -0.28, -width / 2, 0, 1, 0.22, height / 2, 0, 0, 1, 0, 0, 0, 0, 1);
-    scene.add(set, new T.HemisphereLight(0xfff1da, 0x687d9b, 1.5));
-    const key = new T.DirectionalLight(0xffebc6, 2.1);
+    scene.add(set, new T.HemisphereLight(0xe0edfc, 0x5e6372, 1.16));
+    const key = new T.DirectionalLight(0xfff0d6, 2.43);
     key.position.set(-80, 109, 195);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -126,7 +136,7 @@
     key.shadow.bias = -0.0009;
     key.shadow.normalBias = 0.12;
     scene.add(key, key.target);
-    const fill = new T.DirectionalLight(0xaccde2, 0.65);
+    const fill = new T.DirectionalLight(0xafdaec, 0.88);
     fill.position.set(110, 15, 75);
     scene.add(fill);
     const stars = starfield(cube);
@@ -162,7 +172,9 @@
       const promptTop = rect ? height / 2 + (promptRect.top - rect.top - h / 2) / fit : Infinity;
       current.update(frame, screen, w < h, h / fit, promptTop);
       scene.name = 'voxel-' + screen;
-      const pixel = Math.max(1, Math.floor(fit / 2));
+      // Use the deck's art grid, keeping each letter stroke readable on smaller screens.
+      const minDensity = screen === 'title' ? 1 : 2;
+      const pixel = Math.min(window.gamePixelGrid(w, h).step, Math.max(1, Math.floor(fit / minDensity)));
       const pw = Math.max(1, Math.round(w / pixel)),
         ph = Math.max(1, Math.round(h / pixel));
       if (canvas.width !== pw || canvas.height !== ph) renderer.setSize(pw, ph, false);
@@ -171,8 +183,9 @@
       camera.top = h / fit / 2;
       camera.bottom = -camera.top;
       camera.updateProjectionMatrix();
+      splats.uniforms.pixelsPerUnit.value = ph / (2 * camera.top);
       stars.position.set(3 * Math.sin(frame.tick / 470), 1.3 * Math.sin(frame.tick / 680), 0);
-      prompt.visible = screen === 'intro' && !!rect;
+      prompt.visible = !!rect;
       if (prompt.visible) {
         const em = Math.min((promptRect.width * 0.9) / promptWidth, (promptRect.height * 0.52) / 5) / fit;
         prompt.scale.setScalar(em);
@@ -184,8 +197,10 @@
           0
         );
       }
-      renderer.setRenderTarget(null);
+      if (pixelLook) pixelLook.begin(pw, ph);
+      else renderer.setRenderTarget(null);
       renderer.render(scene, camera);
+      pixelLook?.present();
       return screen === 'title' ? title.menuBounds : null;
     }
     return { draw };

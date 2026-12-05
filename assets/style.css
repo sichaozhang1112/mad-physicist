@@ -575,7 +575,7 @@ button:focus-visible,
   color: var(--pale);
   white-space: nowrap;
 }
-#storyContinue.voxel-prompt > * {
+#storyContinue > * {
   visibility: hidden;
 }
 #creditsReturn {

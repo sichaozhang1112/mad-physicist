@@ -34,6 +34,78 @@
     letter.add(paperHinge, envelope);
     const { box, text } = stage;
 
+    // The broad roots disappear underneath each prop. Only the hooked tips cross its outline.
+    function borderArms(parent, x, y, w, h) {
+      const right = x + w,
+        bottom = y + h;
+      const paths = [
+        [
+          [x + w * 0.36, y + 5, -7],
+          [x + w * 0.23, y - 2, -5],
+          [x + w * 0.14, y - 7, 0],
+          [x + w * 0.07, y - 4, 1],
+          [x + 4, y - 12, 3],
+          [x + 10, y - 16, 3]
+        ],
+        [
+          [right - 10, y + 9, -8],
+          [right + 2, y + 6, -4],
+          [right + 7, y + 13, 0],
+          [right + 5, y + 22, 2],
+          [right + 13, y + 27, 2],
+          [right + 16, y + 20, 1]
+        ],
+        [
+          [x + 8, y + h * 0.43, -7],
+          [x - 3, y + h * 0.41, -3],
+          [x - 11, y + h * 0.49, 1],
+          [x - 6, y + h * 0.6, 2],
+          [x - 9, y + h * 0.7, 1],
+          [x - 16, y + h * 0.68, 3]
+        ],
+        [
+          [right - 8, bottom - 17, -7],
+          [right + 2, bottom - 15, -3],
+          [right + 9, bottom - 7, 0],
+          [right + 6, bottom + 4, 2],
+          [right - 7, bottom + 7, 2],
+          [right - 13, bottom + 3, 3]
+        ],
+        [
+          [x + w * 0.28, bottom - 6, -6],
+          [x + w * 0.23, bottom + 2, -3],
+          [x + w * 0.17, bottom + 8, 0],
+          [x + w * 0.09, bottom + 5, 2],
+          [x + 5, bottom + 11, 0]
+        ]
+      ];
+      return paths.map((path, i) =>
+        stage.tentacle(parent, path, {
+          radius: i === 2 ? 2.65 : 2.25,
+          tipRadius: 0.38,
+          amplitude: 1.95 + 0.18 * i,
+          phase: i * 1.71,
+          color: '#8c4852',
+          belly: '#563546',
+          highlight: '#bb786e',
+          name: 'Coiled border tendril'
+        })
+      );
+    }
+    const sealedArms = borderArms(mail, 47, 17, 143, 66);
+    const openArms = borderArms(stock, 21, 14, 192, 91);
+    // The lower coils stay hooked around the sleeve while the page lifts away.
+    const [lowerRight, lowerLeft] = openArms.slice(3);
+    envelope.add(lowerRight, lowerLeft);
+    lowerRight.position.set(9, -12, 0);
+    lowerLeft.position.set(-5, -12, 0);
+    const plaqueEdges = new THREE.Group();
+    plaque.add(plaqueEdges);
+    const plaqueArms = borderArms(plaqueEdges, 5, 6, 227, 117);
+    plaque.scale.setScalar(0.91);
+    plaque.position.set(120 * (1 - 0.91), -68 * (1 - 0.91), 0);
+    let ending;
+
     // Three adjoining cuboids cut square steps out of all four corners.
     function slab(parent, x, y, z, w, h, depth, cut, ink) {
       box(parent, x + cut, y, z, w - cut * 2, cut, depth, ink);
@@ -138,7 +210,7 @@
       });
       return byline;
     });
-    const footer = text(plaque, 'press A to exit', 164, 113, 4.6, {
+    const footer = text(plaque, 'press any key to return', 132, 113, 4.6, {
       small: true,
       color: '#a9c4be',
       depth: 0.8
@@ -167,8 +239,10 @@
       const height = portrait ? 1.7 : 1;
       casting.scale.y = height;
       casting.position.y = 65 * (height - 1);
+      plaqueEdges.scale.y = height;
+      plaqueEdges.position.y = casting.position.y;
       heading.position.y = portrait ? 21 : -14;
-      footer.position.set(portrait ? 125 : 164, portrait ? -150 : -113, 4.6);
+      footer.position.set(portrait ? 93 : 132, portrait ? -150 : -113, 4.6);
       footer.scale.setScalar(portrait ? 1.45 : 1);
       cradle.position.set(portrait ? -126 : 0, portrait ? -57 : 0, 0);
       bylines.forEach((byline, i) => {
@@ -242,21 +316,31 @@
           arrange(portrait);
           lastPortrait = portrait;
         }
+        const isEnding = screen === 'victory' || screen === 'defeat';
+        if (isEnding && !ending) {
+          ending = window.createVoxelEndingScene(stage);
+          group.add(ending.group);
+        }
+        if (ending) ending.group.visible = isEnding;
         const d = frame.dialog;
         plaque.visible = screen === 'credits';
         closed.visible = !plaque.visible && d?.id === 1 && d.page === 1;
         letter.visible = !plaque.visible && d?.id === 1 && d.page !== 1;
-        if (plaque.visible) {
+        if (isEnding) {
+          ending.update(frame, screen, portrait, viewHeight, promptTop);
+        } else if (plaque.visible) {
+          for (const arm of plaqueArms) arm.update(frame.tick);
           const swing = Math.sin((frame.tick * Math.PI) / 54);
           pendulums[0].rotation.z = Math.min(0, swing) * 0.58;
           pendulums[3].rotation.z = Math.max(0, swing) * 0.58;
         } else if (d?.id === 1) {
           showLetter(d, portrait);
+          for (const arm of d.page === 1 ? sealedArms : openArms) arm.update(frame.tick);
           // Leave a clear strip above the actual continue button on short touch screens.
           const art = d.page === 1 ? closed : letter;
           const top = 68 - viewHeight / 2 + 2;
-          const minY = d.page === 1 ? 9 : portrait ? -20 : 4;
-          const maxY = d.page === 1 ? 108 : portrait ? 139 : 121;
+          const minY = d.page === 1 ? -9 : portrait ? -38 : -7;
+          const maxY = d.page === 1 ? 108 : portrait ? 148 : 130;
           const scale = Math.min(1, Math.max(0.01, (promptTop - 4 - top) / (maxY - minY)));
           const dy = Math.min(0, promptTop - 4 - maxY * scale);
           art.scale.setScalar(scale);

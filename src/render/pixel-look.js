@@ -228,6 +228,10 @@
         }
         renderer.setRenderTarget(target);
         if (!reveal) return;
+        if (!student) {
+          aperture.set(-2, -2, 0, 1);
+          return;
+        }
         aperture.set(
           ((student.x + 1) * w) / 2,
           ((student.y + 1) * h) / 2,

@@ -16,13 +16,16 @@
 <canvas id="world"></canvas>
 <script src="../../vendor/three.min.js"></script>
 <script src="../../vendor/fengari.js"></script>
+<script src="../../src/game/version.js"></script>
 <script src="../../src/game/cartridge.js"></script>
 <script src="../../src/game/runtime.js"></script>
 <script src="../../src/render/voxel-art.js"></script>
 <script src="../../src/render/pixel-look.js"></script>
 <script src="../../src/render/original-view.js"></script>
+<script src="../../src/render/tentacles.js"></script>
 <script src="../../src/render/presentation.js"></script>
 <script src="../../src/render/title-scene.js"></script>
+<script src="../../src/render/ending-scene.js"></script>
 <script src="../../src/render/story-scene.js"></script>
 <script src="../../src/render/renderer.js"></script>
 <script>
@@ -240,9 +243,9 @@
     const worldSize = gpu.getDrawingBufferSize(new THREE.Vector2());
 
     // Compare output at the same clock value so background motion cannot pass these assertions.
-    function screenPixels(name, state) {
+    function screenPixels(name, state, tick = 180) {
       presentation = null;
-      view.drawPresentation(name, { ...state, tick: 180 });
+      view.drawPresentation(name, { ...state, tick });
       check(presentation?.name === 'voxel-' + name, 'The ' + name + ' screen must render as a WebGL scene');
       let solid = false;
       presentation.traverseVisible((object) => {
@@ -254,12 +257,39 @@
       check(solid, 'Missing geometry with depth on the ' + name + ' screen');
       return readPixels();
     }
+    // A moving background or a rigid rotation of the whole prop cannot stand in for a bending limb.
+    function checkTendrils(screen, state, minimumCount) {
+      const before = screenPixels(screen, state);
+      const arms = [];
+      presentation.traverseVisible((obj) => {
+        if (obj.isPoints && obj.update) arms.push(obj);
+      });
+      check(arms.length >= minimumCount, 'Missing visible tendrils on ' + screen);
+      omit = arms;
+      check(changed(before, screenPixels(screen, state)) > 30, 'The tendrils must show against the ' + screen + ' artwork');
+      omit = [];
+      const old = arms.map((o) => o.geometry.attributes.position.array.slice());
+      screenPixels(screen, state, 201);
+      arms.forEach((arm, i) => {
+        const points = arm.geometry.attributes.position.array;
+        const initial = old[i];
+        check(points.some((x, j) => Math.abs(x - initial[j]) > 0.4), 'Each tendril must deform on ' + screen);
+      });
+      return arms;
+    }
     const story = createGameRuntime();
     const title = story.frame();
     story.frame([false, true]);
     const selected = story.frame();
     check(changed(screenPixels('title', title), screenPixels('title', selected)) > 5,
       'Changing the selected menu row must change the displayed voxels');
+    const cover = screenPixels('title', title);
+    const version = presentation.getObjectByName('v' + window.gameVersion);
+    check(version, 'The title must use the release version');
+    omit = [version];
+    check(changed(cover, screenPixels('title', title)) > 10, 'The release number must be legible on the cover');
+    omit = [];
+    checkTendrils('title', title, 2);
     story.frame([false, false, false, false, true]);
     const credits = story.frame();
     check(credits.nativeScreen === 'credits', 'Missing native credits');
@@ -270,6 +300,8 @@
     const withoutName = screenPixels('credits', credits);
     creditName.visible = true;
     check(changed(credited, withoutName) > 10, 'The credited name must be visible in the rendered plaque');
+    check(presentation.getObjectByName('press any key to return'), 'The credits must advertise any-key return');
+    checkTendrils('credits', credits, 2);
     story.frame([false, false, false, false, true]);
     story.frame();
     story.frame([true, false, false, false, true]);
@@ -282,11 +314,40 @@
       'The original letter should type on one page');
     check(changed(screenPixels('intro', early), screenPixels('intro', complete)) > 30,
       'The voxel letter must reveal its text as the cartridge types');
+    checkTendrils('intro', complete, 2);
+    for (const [screen, trigger] of [
+      ['defeat', 'pl.maxHp=200; pl:hpUp(300)'],
+      ['victory', 'Trinity:death()']
+    ]) {
+      const finale = room(7, 'Trinity:init(); ' + trigger);
+      let ending = finale.frame();
+      for (let i = 0; i < ending.dialog.duration; i++) ending = finale.frame();
+      const tableau = screenPixels(screen, ending);
+      const line = presentation.getObjectByName(ending.dialog.lines[0]);
+      check(line, 'The ' + screen + ' tableau must preserve the native epilogue');
+      omit = [line];
+      check(changed(tableau, screenPixels(screen, ending)) > 20, 'The ' + screen + ' caption must appear on screen');
+      omit = [];
+      if (screen === 'defeat') {
+        const arms = checkTendrils(screen, ending, 2);
+        check(arms.some((arm) => new THREE.Box3().setFromObject(arm).getSize(new THREE.Vector3()).x > 80),
+          'Azathoth must reach across the landscape');
+      } else {
+        const studentModels = [];
+        presentation.traverseVisible((o) => {
+          if (o.isPoints && o.geometry.userData.poseWalk) studentModels.push(o);
+        });
+        check(studentModels.length === 1, 'The returning student must use the walking gameplay sculpture');
+        omit = studentModels;
+        check(changed(tableau, screenPixels(screen, ending)) > 10, 'The returning student must be visible in the school');
+        omit = [];
+      }
+    }
     view.draw(trial);
     check(gpu.getDrawingBufferSize(new THREE.Vector2()).equals(worldSize),
       'The game must restore its own pixel resolution after a presentation');
     document.getElementById('result').textContent =
-      'PASS: solid foreground piers, passable terrain, screen-relative arrows and voxel presentation screens';
+      'PASS: solid foreground piers, passable terrain, screen-relative arrows, animated voxel presentation and both endings';
   } catch (error) {
     document.getElementById('result').textContent = 'FAIL: ' + error.message;
     console.error(error);

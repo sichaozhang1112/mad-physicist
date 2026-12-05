@@ -2,7 +2,7 @@
 
 [Play the game](https://sichaozhang1112.github.io/mad-physicist/)
 
-A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The original title music plays over a space observatory with a raised voxel sign. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
+A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The original title music plays as two tentacles curl into “3D” beneath the observatory’s copper sign. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
 
 ## Play locally
 
@@ -14,7 +14,7 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## Controls
 
-On the title screen, use the up and down arrows to highlight **Start game** or **Credits**. Press **Space**, **Enter** or **Z** to confirm, or click the option. During the opening, press any key or click to turn one page. Press **A** to return from the credits. During play, open **Controls** in the pause menu to look up an input.
+On the title screen, use the up and down arrows to highlight **Start game** or **Credits**. Press **Space**, **Enter** or **Z** to confirm, or click the option. During the opening, press any key or click to turn one page. Press any key or tap the credit plaque to return. During play, open **Controls** in the pause menu to look up an input.
 
 | Input | Action |
 | --- | --- |
@@ -29,7 +29,7 @@ On the title screen, use the up and down arrows to highlight **Start game** or *
 
 Talk to each teacher to earn their artifact. Touch controls sit directly over the play area. In the final battle, Trinity’s health bar aligns with the student’s status bar on wide screens and with the equipment row on narrow screens. [Final battle HUD](previews/trinity-hud.png)
 
-After victory, the epilogue stays on screen. Once the full line appears, press any key or select the on-screen prompt to open the credits. The title menu, pause menu and ending all lead to the same voxel credit plaque with a working Newton’s cradle. Restarting returns to the title screen.
+Both endings play out in voxels. After victory, the epilogue waits for a key press or a tap on the prompt before opening the credits. Tentacles coil around the opening letter and the edges of the credit plaque, where a Newton’s cradle swings beside the names. The title and pause menus also open the plaque. Restarting returns to the title screen. [Preview both endings (spoilers)](previews/endings.webp)
 
 ## Map and artwork
 
@@ -65,6 +65,10 @@ Run `node --test` from the repository root. The suite checks map bytes, placemen
 ## GitHub Pages
 
 GitHub Pages serves this repository from the root of `main`. Push an update to `main` to publish a new version at the same URL. Keep `index.html` and `.nojekyll` at the root so the game and its relative asset paths work on the project site. [Live game](https://sichaozhang1112.github.io/mad-physicist/)
+
+### Release numbers
+
+The cover and the GitHub Release read the same `major.minor.patch` number from `src/game/version.js`. For a release containing only fixes or polish, run `node scripts/version.cjs patch`. For a release with a new feature, run `node scripts/version.cjs minor` to advance the minor number and reset the patch number to zero. Only the project owner chooses a new major number. Commit the version change with the release and push it to `main`. The release workflow publishes the corresponding `vX.Y.Z` tag at that commit. The bundled cartridge keeps its original v1.10 identifier.
 
 ## Original credits
 

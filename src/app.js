@@ -8,6 +8,8 @@
   const navigation = window.createMouseNavigation();
   let autoPlayer = null;
   let storyConfirmed = false;
+  let creditsConfirmed = false;
+  let creditsExitKey = null;
   let pendingStrike = null;
   const keys = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, KeyZ: 4, KeyX: 5, KeyA: 6, KeyS: 7 };
   // Preserve quick taps and releases between two 60 Hz cartridge frames.
@@ -136,7 +138,7 @@
     canvas.classList.remove('orbiting');
     if (previous?.surface.hasPointerCapture(previous.id)) previous.surface.releasePointerCapture(previous.id);
   }
-  const creditsLabel = 'Credits. ' + window.voxelCredits.map(([role, names]) => role + ': ' + names.join(', ')).join('. ') + '. Press A or click to return.';
+  const creditsLabel = 'Credits. ' + window.voxelCredits.map(([role, names]) => role + ': ' + names.join(', ')).join('. ') + '. Press any key or click to return.';
   function paintMeter(canvas, value, max, fill, light) {
     const context = canvas.getContext('2d');
     const width = canvas.width,
@@ -162,6 +164,7 @@
     navigation.cancel();
     pendingStrike = null;
     storyConfirmed = false;
+    creditsConfirmed = false;
     releaseGesture();
     titleChoice = null;
     for (const input of inputs) {
@@ -203,7 +206,12 @@
     if (panel === 'credits') return 'credits';
     const native = frame?.nativeScreen;
     if (native === 'title' || native === 'credits') return native;
-    return native === 'dialog' && frame.dialog?.id === 1 ? 'intro' : null;
+    if (native === 'dialog') {
+      if (frame.dialog?.id === 1) return 'intro';
+      if (frame.dialog?.id === 7) return 'defeat';
+      if (frame.dialog?.id === 8) return 'victory';
+    }
+    return null;
   }
   function activeCanvas() {
     return !presentationScreen() && (frame?.nativeScreen || flat) ? flatCanvas : canvas;
@@ -212,7 +220,7 @@
     const screen = presentationScreen();
     if (screen) {
       const display = panel === 'credits' ? { tick: Math.floor(performance.now() * .06) } : frame;
-      const prompt = screen === 'intro' ? $('storyContinue').getBoundingClientRect() : null;
+      const prompt = $('storyContinue').hidden ? null : $('storyContinue').getBoundingClientRect();
       const bounds = renderer.drawPresentation(screen, display, prompt);
       if (bounds && bounds !== titleBounds) {
         titleBounds = bounds;
@@ -237,9 +245,8 @@
     $('titleChoices').hidden = native !== 'title' || frame.scene !== 'menu' || !!panel;
     $('creditsReturn').hidden = native !== 'credits';
     const story = frame.dialog;
-    const canContinue = story?.id === 1 || (story?.id === 8 && story.elapsed >= story.duration);
+    const canContinue = story?.id === 1 || ((story?.id === 7 || story?.id === 8) && story.elapsed >= story.duration);
     $('storyContinue').hidden = native !== 'dialog' || !!panel || !canContinue;
-    $('storyContinue').classList.toggle('voxel-prompt', native === 'dialog' && story?.id === 1);
     $('statusBar').hidden = !inRoom;
     $('autoStatus').hidden = !autoPlayer || !!panel || story?.id === 1;
     $('touch').hidden = !inRoom || !!panel;
@@ -483,10 +490,11 @@
   window.addEventListener('resize', resizeInterface);
   $('pause').addEventListener('click', () => buildPanel('pause'));
   $('closePanel').addEventListener('click', panelBack);
-  $('creditsReturn').addEventListener('click', () => {
+  function leaveCredits() {
     if (panel === 'credits') panelBack();
-    else if (frame.scene === 'credits') tap(4, 'credits-return');
-  });
+    else if (!panel && frame.nativeScreen === 'credits' && frame.scene === 'credits') creditsConfirmed = true;
+  }
+  $('creditsReturn').addEventListener('click', leaveCredits);
   modal.addEventListener('click', (e) => {
     const act = e.target.closest('[data-action]')?.dataset.action;
     if (act === 'resume') closePanel();
@@ -535,7 +543,7 @@
     );
   }
   function clickSword(point) {
-    if (frame.dialog?.id === 1) {
+    if (frame.dialog?.id === 1 || frame.dialog?.id === 7) {
       confirmStory();
       return;
     }
@@ -556,21 +564,29 @@
   }
   function advanceFrame(buttons, aim, turnIntroPage = false, walk) {
     const previousDialog = frame.dialog?.id;
+    const wasCredits = frame.scene === 'credits';
     frame = runtime.frame(buttons, aim, turnIntroPage, walk);
     playSounds(frame);
     const dialog = frame.dialog?.id;
-    if (dialog !== previousDialog && (dialog === 1 || dialog === 8)) {
+    if (wasCredits !== (frame.scene === 'credits') ||
+        (dialog !== previousDialog && (dialog === 1 || dialog === 7 || dialog === 8))) {
       if (dialog === 8) autoPlayer = null;
       resetInput();
     }
   }
   function confirmStory() {
-    if (!$('storyContinue').hidden) storyConfirmed = true;
+    if (frame.dialog?.id === 7 || !$('storyContinue').hidden) storyConfirmed = true;
   }
   $('storyContinue').addEventListener('click', confirmStory);
   function simulate() {
+    if (frame.scene === 'credits') {
+      const pressed = creditsConfirmed;
+      creditsConfirmed = false;
+      advanceFrame([false, false, false, false, pressed]);
+      return pressed;
+    }
     const dialog = frame.dialog?.id;
-    if (dialog === 8 || (dialog === 1 && storyConfirmed)) {
+    if (dialog === 8 || ((dialog === 1 || dialog === 7) && storyConfirmed)) {
       const pressed = storyConfirmed;
       storyConfirmed = false;
       advanceFrame([false, false, false, false, pressed], undefined, dialog === 1);
@@ -737,20 +753,30 @@
   }
   window.addEventListener('keydown', (e) => {
     if (fatal) return;
-    if (!panel && (frame?.dialog?.id === 1 || frame?.dialog?.id === 8)) {
+    // Returning from the plaque restores focus to a menu button. A held key must not click it again.
+    if (e.repeat && (e.code || e.key) === creditsExitKey) {
+      e.preventDefault();
+      return;
+    }
+    if (panel === 'credits' || (!panel && frame?.scene === 'credits')) {
+      if (!e.altKey && !e.metaKey && !e.ctrlKey) e.preventDefault();
+      if (!e.repeat) {
+        creditsExitKey = e.code || e.key;
+        leaveCredits();
+      }
+      return;
+    }
+    if (!panel && (frame?.dialog?.id === 1 || frame?.dialog?.id === 8 ||
+        (frame?.dialog?.id === 7 && e.code !== 'KeyN'))) {
       if (!e.altKey && !e.metaKey && !e.ctrlKey) e.preventDefault();
       if (!e.repeat) confirmStory();
       return;
     }
     if (e.altKey || e.metaKey || e.ctrlKey) return;
     const confirmTitle = !panel && frame?.scene === 'menu' && (e.code === 'Space' || e.key === 'Enter');
-    const leaveCredits = e.code === 'KeyA' && (panel === 'credits' || (!panel && frame?.scene === 'credits'));
-    if (confirmTitle || leaveCredits) {
+    if (confirmTitle) {
       e.preventDefault();
-      if (!e.repeat) {
-        if (panel === 'credits') panelBack();
-        else tap(4, e.code);
-      }
+      if (!e.repeat) tap(4, e.code);
       return;
     }
     if (e.code === 'KeyP' && !panel && frame?.scene !== 'credits') {
@@ -782,7 +808,7 @@
     }
     if (panel) {
       if (e.code === 'Tab') {
-        const choices = panel === 'credits' ? [$('creditsReturn')] : modal.querySelectorAll('button:not([hidden]),summary'),
+        const choices = modal.querySelectorAll('button:not([hidden]),summary'),
           first = choices[0],
           last = choices[choices.length - 1];
         if (e.shiftKey && document.activeElement === first) {
@@ -809,9 +835,16 @@
     }
   });
   window.addEventListener('keyup', (e) => {
+    if ((e.code || e.key) === creditsExitKey) {
+      creditsExitKey = null;
+      e.preventDefault();
+    }
     if (keys[e.code] !== undefined) setInput(keys[e.code], e.code, false);
   });
-  window.addEventListener('blur', resetInput);
+  window.addEventListener('blur', () => {
+    creditsExitKey = null;
+    resetInput();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       resetInput();

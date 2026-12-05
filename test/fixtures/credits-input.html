@@ -1,0 +1,49 @@
+<pre id="result"></pre>
+<script>
+// Run against the production entry point with its animation clock driven by the fixture.
+(() => {
+  const check = (ok, message) => {
+    if (!ok) throw Error(message);
+  };
+  const button = (selector) => document.querySelector(selector);
+  const modal = button('#modal');
+  const returnButton = button('#creditsReturn');
+  let clock = performance.now();
+  function advance() {
+    for (let i = 0; i < 4; i++) window.nextGameFrame((clock += 17));
+  }
+  // Chromium receives the event on the real focused element. Inspect its cancellation
+  // because script-generated keyboard events cannot perform trusted button activation.
+  function key(type, code, repeat = false) {
+    return document.activeElement.dispatchEvent(
+      new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : code, repeat, cancelable: true, bubbles: true })
+    );
+  }
+  try {
+    advance();
+    button('[data-title-choice="start"]').click();
+    advance();
+    for (let i = 0; i < 3; i++) {
+      const next = button('#storyContinue');
+      check(!next.hidden, 'Missing invitation page ' + (i + 1));
+      next.click();
+      advance();
+    }
+    check(!button('#pause').hidden, 'Expected the classroom');
+    button('#pause').click();
+    for (const code of ['Enter', 'Space']) {
+      button('[data-action="credits"]').click();
+      check(!returnButton.hidden, 'Could not enter credits');
+      check(!key('keydown', code), 'The return key must be consumed on the plaque');
+      check(!modal.hidden && returnButton.hidden && document.activeElement.dataset.action === 'credits',
+        'The pause menu must restore focus to Credits');
+      check(!key('keydown', code, true), 'Holding ' + code + ' must suppress the focused button click');
+      check(!key('keyup', code), 'Releasing ' + code + ' must suppress the focused button click');
+      check(key('keydown', code) && key('keyup', code), 'A new ' + code + ' press must activate the focused button');
+    }
+    button('#result').textContent = 'PASS: a single held key dismisses pause credits only once';
+  } catch (error) {
+    button('#result').textContent = 'FAIL: ' + error.message;
+  }
+})();
+</script>

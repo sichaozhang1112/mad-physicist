@@ -1,0 +1,24 @@
+name: Publish game release
+on:
+  push:
+    branches: [main]
+    paths: [src/game/version.js]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Publish the version displayed on the cover
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node scripts/version.cjs)"
+          if git show-ref --tags --verify --quiet "refs/tags/$tag"; then
+            test "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA"
+            if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          fi
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes

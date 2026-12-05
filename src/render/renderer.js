@@ -2129,7 +2129,7 @@
 
     let presentation;
     function drawPresentation(screen, frame, promptRect) {
-      presentation ??= window.createVoxelPresentation();
+      presentation ??= window.createVoxelPresentation(splats, pixelLook);
       return presentation.draw(renderer, canvas, screen, frame, promptRect);
     }
     return { draw, drawPresentation, setLavaStyle, orbit, groundPoint, walkDirection };
