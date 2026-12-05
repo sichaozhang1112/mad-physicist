@@ -25,6 +25,7 @@
 <script src="../../src/render/tentacles.js"></script>
 <script src="../../src/render/presentation.js"></script>
 <script src="../../src/render/title-scene.js"></script>
+<script src="../../src/render/azathoth.js"></script>
 <script src="../../src/render/ending-scene.js"></script>
 <script src="../../src/render/story-scene.js"></script>
 <script src="../../src/render/renderer.js"></script>
@@ -34,11 +35,19 @@
     const check = (condition, message) => {
       if (!condition) throw Error(message);
     };
+    const builtTendrils = new WeakSet();
+    const makeTendril = window.createVoxelTentacle;
+    window.createVoxelTentacle = (...args) => {
+      const arm = makeTendril(...args);
+      builtTendrils.add(arm);
+      return arm;
+    };
     const NativeRenderer = THREE.WebGLRenderer;
     let gpu,
       scene,
       camera,
       presentation,
+      backdropOnly = false,
       omit = [];
     THREE.WebGLRenderer = class extends NativeRenderer {
       constructor(options) {
@@ -51,7 +60,7 @@
           if (!s.overrideMaterial && c.layers.mask & 1 && s.children.some((o) => o.isGroup)) {
             scene = s;
             camera = c;
-            for (const o of omit)
+            for (const o of backdropOnly ? s.children : omit)
               if (o.visible) {
                 o.visible = false;
                 hidden.push(o);
@@ -211,6 +220,43 @@
     view.draw(frame);
     check(height(12, 8, 0.5, 0.42) > 2.5, 'The lintel must remain when the gate opens');
     check(height(12, 8, 0.5, 0.42, 2.29) < 0.04, 'A retracted fire gate must leave a visible opening');
+    // This 2x5 lava trench is visible from the classroom and the second gravity trial.
+    const poolTarget = new THREE.WebGLRenderTarget(16, 40);
+    poolTarget.texture.colorSpace = THREE.SRGBColorSpace;
+    const poolCamera = new THREE.OrthographicCamera(-1, 1, 2.5, -2.5, 0.1, 60);
+    poolCamera.up.set(0, 0, -1);
+    const flatPool = document.createElement('canvas');
+    const topDown = createOriginalView(flatPool, window.checkpointPad, true);
+    function bubbleHighlights(state, tick) {
+      view.draw({ ...state, tick });
+      const x = 49 - state.map.x, z = 22.5 - state.map.y;
+      poolCamera.position.set(x, 20, z);
+      poolCamera.lookAt(x, 0, z);
+      gpu.setRenderTarget(poolTarget);
+      gpu.clear();
+      gpu.render(scene, poolCamera);
+      const rgba = new Uint8Array(16 * 40 * 4);
+      gpu.readRenderTargetPixels(poolTarget, 0, 0, 16, 40, rgba);
+      gpu.setRenderTarget(null);
+      // GPU readback starts at the bottom. Sample the same cartridge pixels from above.
+      topDown.draw({ ...state, tick, draws: [{ layer: 'world', op: 'map', args: [48, 20, 2, 5, 0, 0, 1, 1, 1] }] });
+      const flat = flatPool.getContext('2d').getImageData(0, 0, 16, 40).data;
+      const highlights = rgba.filter((_, i) => i % 4 === 0).map(red => red > 200 ? red : 0);
+      let lit = 0, mismatches = 0;
+      for (let i = 0; i < highlights.length; i++) {
+        const other = flat[4 * ((39 - Math.floor(i / 16)) * 16 + i % 16)] > 200;
+        if (highlights[i] || other) lit++;
+        if (Boolean(highlights[i]) !== other) mismatches++;
+      }
+      check(lit > 0 && mismatches < lit * .1, 'Switching view must keep the glowing bubbles in place');
+      return highlights.join(',');
+    }
+    const classroomBank = room(1, 'pl.x=336; pl.y=152').frame([]);
+    const trialBank = room(3, 'pl.x=24; pl.y=32').frame([]);
+    const bubbles = bubbleHighlights(classroomBank, 120);
+    check(bubbles === bubbleHighlights(trialBank, 120), 'The same lava must show the same bubbles from both rooms');
+    check(bubbles !== bubbleHighlights(trialBank, 150), 'The bubbles must still animate as the clock advances');
+    poolTarget.dispose();
     // These are adjacent atlas cells, seen at the western portal and from the opposite trial.
     for (const [id, pose] of [[7, 'pl.x=32; pl.y=120'], [16, 'pl.x=232; pl.y=72']]) {
       frame = room(id, pose).frame([]);
@@ -257,59 +303,12 @@
       check(solid, 'Missing geometry with depth on the ' + name + ' screen');
       return readPixels();
     }
-    // A moving background or a rigid rotation of the whole prop cannot stand in for a bending limb.
-    function checkTendrils(screen, state, minimumCount) {
-      const before = screenPixels(screen, state);
+    function visibleTendrils() {
       const arms = [];
-      presentation.traverseVisible((obj) => {
-        if (obj.isPoints && obj.update) arms.push(obj);
-      });
-      check(arms.length >= minimumCount, 'Missing visible tendrils on ' + screen);
-      omit = arms;
-      check(changed(before, screenPixels(screen, state)) > 30, 'The tendrils must show against the ' + screen + ' artwork');
-      omit = [];
-      const old = arms.map((o) => o.geometry.attributes.position.array.slice());
-      screenPixels(screen, state, 201);
-      arms.forEach((arm, i) => {
-        const points = arm.geometry.attributes.position.array;
-        const initial = old[i];
-        check(points.some((x, j) => Math.abs(x - initial[j]) > 0.4), 'Each tendril must deform on ' + screen);
+      presentation.traverseVisible((object) => {
+        if (builtTendrils.has(object) || object.name === 'Azathoth tendril' || object.name === 'Coiled eye arm') arms.push(object);
       });
       return arms;
-    }
-    // Render each layer alone as well as together. At a crossing the pixel must
-    // actually take the top layer's color; overlapping bounding boxes aren't enough.
-    function wrapPixels(screen, state, arms, surface) {
-      function capture(hidden) {
-        omit = hidden;
-        return new Uint32Array(screenPixels(screen, state).buffer);
-      }
-      const together = capture([]);
-      const prop = capture(arms);
-      const skin = capture(surface);
-      const background = capture([...surface, ...arms]);
-      omit = [];
-      let over = 0, under = 0, visible = 0;
-      for (let i = 0; i < together.length; i++) {
-        if (together[i] !== prop[i]) visible++;
-        if (skin[i] === background[i] || prop[i] === background[i] || skin[i] === prop[i]) continue;
-        if (together[i] === skin[i]) over++;
-        if (together[i] === prop[i]) under++;
-      }
-      return { over, under, visible };
-    }
-    function checkPropWrap(screen, state, arms) {
-      const { over, under, visible } = wrapPixels(screen, state, arms, propSurfaces());
-      check(over > 8 && under > 8 && over >= visible / 2,
-        screen + ' tendrils must pass behind the prop and lie against its visible face (' +
-        over + ' front, ' + under + ' behind, ' + visible + ' visible pixels)');
-    }
-    function propSurfaces() {
-      const surfaces = [];
-      presentation.traverseVisible((o) => {
-        if (o.isMesh && o.name !== 'Distant stars') surfaces.push(o);
-      });
-      return surfaces;
     }
     const story = createGameRuntime();
     const title = story.frame();
@@ -318,22 +317,66 @@
     check(changed(screenPixels('title', title), screenPixels('title', selected)) > 5,
       'Changing the selected menu row must change the displayed voxels');
     const cover = screenPixels('title', title);
-    const frameWall = presentation.getObjectByName('Classroom bulkhead');
-    check(frameWall?.children.some((mesh) => mesh.material.map === floor.children[0].material.map),
-      'The observatory window must use the same cartridge tile atlas as the playable rooms');
+    const markers = presentation.getObjectsByProperty('name', 'Selected key');
+    check(markers.length === 2 && markers.every((marker) => marker.count === 1),
+      'The wide and tall title menus must mark the selected row with just the left bar');
+    const rim = presentation.getObjectByName('Title bay frame');
+    check(rim, 'The title needs the cartridge bay around its window');
+    omit = [rim];
+    const noRim = new Uint32Array(screenPixels('title', title).buffer);
+    omit = [];
+    const front = new Uint32Array(cover.buffer);
+    const buffer = gpu.getDrawingBufferSize(new THREE.Vector2());
+    const [mapX, mapY, , , , , keyColor] = title.draws.filter(d => d.op === 'map').at(-1).args;
+    function nativeInk(x, y) {
+      const tile = cart.map[(mapY + (y >> 3)) * 240 + mapX + (x >> 3)];
+      return cart.pixels[tile * 64 + (y & 7) * 8 + (x & 7)];
+    }
+    function painted(x, y) {
+      const col = Math.floor((x + 0.5) * buffer.x / 240);
+      const row = buffer.y - 1 - Math.floor((y + 0.5) * buffer.y / 136);
+      return front[row * buffer.x + col] !== noRim[row * buffer.x + col];
+    }
+    // The cartridge cuts its opening higher and lower in the middle than at the shoulders.
+    // Compare the relative depths so the compact responsive casting can retain its own scale.
+    for (const lower of [false, true]) {
+      function depth(at, isMetal) {
+        let total = 0;
+        for (let i = 0; i < 40; i++) if (isMetal(at, lower ? 135 - i : i)) total++;
+        return total;
+      }
+      const nativeMetal = (x, y) => nativeInk(x, y) !== keyColor;
+      const ratio = depth(20, nativeMetal) / depth(120, nativeMetal);
+      check([20, 219].every(x => {
+        const center = depth(120, painted), shoulder = depth(x, painted);
+        return center > 4 && shoulder > center && Math.abs(shoulder / center - ratio) < 0.22;
+      }), 'The cover must retain the native bay’s stepped upper and lower silhouettes');
+    }
+    check(painted(2, 68) && painted(237, 68) && !painted(12, 68) && !painted(227, 68),
+      'Thin side posts must leave the central reading area open');
+    const inks = new Set();
+    for (let y = 0; y < 136; y++) for (let x = 0; x < 240; x++) {
+      const ink = nativeInk(x, y);
+      if (ink !== keyColor) inks.add(new THREE.Color(cart.palette[ink]).getHex());
+    }
+    const tint = new THREE.Color(), faceInks = new Set();
+    rim.traverse(o => {
+      if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) {
+        o.getColorAt(i, tint);
+        faceInks.add(tint.getHex());
+      }
+    });
+    check(faceInks.size === inks.size && [...faceInks].every(c => inks.has(c)) &&
+      new THREE.Box3().setFromObject(rim).getSize(new THREE.Vector3()).z > 1,
+      'The border needs the native map’s limited steel palette on a solid extrusion');
     const version = presentation.getObjectByName('v' + window.gameVersion);
     check(version, 'The title must use the release version');
     omit = [version];
     check(changed(cover, screenPixels('title', title)) > 10, 'The release number must be legible on the cover');
     omit = [];
-    const titleArms = checkTendrils('title', title, 2);
+    check(visibleTendrils().length === 0 && !presentation.getObjectByName('3D'),
+      'The cover must show the native title without the added 3D mark');
     const casts = presentation.getObjectsByProperty('name', 'Cast title letters');
-    const letters = casts.flatMap((cast) => cast.parent.children.filter((o) => o.isMesh || (o.isPoints && !o.update)));
-    for (const arm of titleArms) {
-      const { over, under } = wrapPixels('title', title, [arm], letters);
-      check(under > 8 && under >= 3 * over,
-        arm.name + ' must sit mostly behind the copper title (' + under + ' pixels behind, ' + over + ' in front)');
-    }
     // Each row follows the corresponding native logo sprite, including its offset in time.
     const nativeTitle = createGameRuntime();
     let offsets;
@@ -358,15 +401,19 @@
     const withoutName = screenPixels('credits', credits);
     creditName.visible = true;
     check(changed(credited, withoutName) > 10, 'The credited name must be visible in the rendered plaque');
-    check(presentation.getObjectByName('press any key to return'), 'The credits must advertise any-key return');
-    const plaqueArms = checkTendrils('credits', credits, 2);
-    checkPropWrap('credits', credits, plaqueArms);
+    const returnHint = presentation.getObjectByName('press any key to return');
+    check(returnHint, 'The credits must advertise any-key return');
+    omit = [returnHint];
+    check(changed(credited, screenPixels('credits', credits)) > 10, 'The return hint must be visible on the plaque');
+    omit = [];
+    check(visibleTendrils().length === 0, 'The credits must display the plaque without tendrils');
     story.frame([false, false, false, false, true]);
     story.frame();
     story.frame([true, false, false, false, true]);
     const sealed = story.frame();
-    const sealArms = checkTendrils('intro', sealed, 2);
-    checkPropWrap('intro', sealed, sealArms);
+    screenPixels('intro', sealed);
+    check(sealed.dialog?.page === 1 && visibleTendrils().length === 0,
+      'The sealed invitation must appear without tendrils');
     story.frame([], undefined, true);
     const early = story.frame();
     let complete = early;
@@ -375,15 +422,27 @@
       'The original letter should type on one page');
     check(changed(screenPixels('intro', early), screenPixels('intro', complete)) > 30,
       'The voxel letter must reveal its text as the cartridge types');
-    const openArms = checkTendrils('intro', complete, 2);
-    checkPropWrap('intro', complete, openArms);
+    check(visibleTendrils().length === 0, 'The open invitation must appear without tendrils');
+    const openingLine = presentation.getObjectByName(complete.dialog.lines[0]);
+    check(openingLine && !openingLine.children[0].castShadow && !openingLine.children[0].receiveShadow,
+      'Opening letter text must render cleanly without shadows');
+    const lastPage = story.frame([], undefined, true);
+    screenPixels('intro', lastPage);
+    check(lastPage.dialog?.page === 3 && visibleTendrils().length === 0,
+      'Turning the final letter page must keep the paper clear of tendrils');
+    const cutscenes = [['title', title], ['intro', sealed], ['intro', complete], ['credits', credits]];
     for (const [screen, trigger] of [
       ['defeat', 'pl.maxHp=200; pl:hpUp(300)'],
       ['victory', 'Trinity:death()']
     ]) {
       const finale = room(7, 'Trinity:init(); ' + trigger);
       let ending = finale.frame();
-      for (let i = 0; i < ending.dialog.duration; i++) ending = finale.frame();
+      const approach = [];
+      for (let i = 0; i < ending.dialog.duration; i++) {
+        if (screen === 'defeat' && [1, 4, 16, 32, 48].includes(ending.dialog.elapsed)) approach.push(ending);
+        ending = finale.frame();
+      }
+      cutscenes.push([screen, ending]);
       const tableau = screenPixels(screen, ending);
       const line = presentation.getObjectByName(ending.dialog.lines[0]);
       check(line, 'The ' + screen + ' tableau must preserve the native epilogue');
@@ -391,9 +450,161 @@
       check(changed(tableau, screenPixels(screen, ending)) > 20, 'The ' + screen + ' caption must appear on screen');
       omit = [];
       if (screen === 'defeat') {
-        const arms = checkTendrils(screen, ending, 2);
-        check(arms.some((arm) => new THREE.Box3().setFromObject(arm).getSize(new THREE.Vector3()).x > 80),
-          'Azathoth must reach across the landscape');
+        const arms = visibleTendrils();
+        const coreA = presentation.getObjectByName('Azathoth core 492');
+        const coreB = presentation.getObjectByName('Azathoth core 494');
+        check(coreA && coreB && arms.length === 8,
+          'The defeat ending must show the alternating v2.0.2 sprite cores and all eight chunky tentacles');
+        const cores = [coreA, coreB];
+        const reference = window.createCartSculpt(492, 2, 2, 1, 'actor');
+        const coreRadius = reference.getAttribute('radius').getX(0);
+        const xs = new Set();
+        const refPos = reference.getAttribute('position');
+        for (let i = 0; i < refPos.count; i++) xs.add(refPos.getX(i));
+        const [firstX, secondX] = Array.from(xs).sort((a, b) => a - b);
+        const gamePitch = secondX - firstX;
+        reference.dispose();
+        const fleshHexes = new Set([cart.palette[4], cart.palette[12]].map(hex => new THREE.Color(hex).getHex()));
+        const sampleColor = new THREE.Color();
+        for (const part of [...cores, ...arms]) {
+          const attributes = part.geometry.attributes;
+          check(part.isPoints && part.scale.x === coreA.scale.x &&
+            attributes.radius && attributes.normal && attributes.color &&
+            part.material === coreA.material &&
+            attributes.radius.array.every(r => Math.abs(r - coreRadius) < 1e-6) &&
+            attributes.position.array.every(p => Math.abs(p / gamePitch - Math.round(p / gamePitch)) < 0.001),
+            'Every tentacle must share the v2.0.2 sprite core’s lattice pitch, splat radius, scale and material');
+          check(part.material.depthTest && part.material.depthWrite && !part.material.transparent,
+            'The core and chunky tentacles must occlude each other with real surface depth');
+        }
+        for (const arm of arms) {
+          const col = arm.geometry.attributes.color;
+          for (let i = 0; i < col.count; i++) {
+            sampleColor.fromBufferAttribute(col, i);
+            check(fleshHexes.has(sampleColor.getHex()),
+              'Chunky tentacles must use only the core sprite’s crimson and rust cartridge inks');
+          }
+        }
+        // The two native Azathoth sprites alternate every 30 ticks.
+        screenPixels(screen, ending, 10);
+        check(coreA.visible && !coreB.visible, 'Sprite 492 must lead on even 30-tick halves');
+        screenPixels(screen, ending, 40);
+        check(!coreA.visible && coreB.visible, 'Sprite 494 must replace 492 on odd 30-tick halves');
+        const modelParts = [...cores, ...arms];
+        function partPixels(parts, tick) {
+          omit = modelParts.filter(part => !parts.includes(part));
+          const result = new Uint32Array(screenPixels(screen, ending, tick).buffer);
+          omit = [];
+          return result;
+        }
+        omit = cores;
+        check(changed(tableau, screenPixels(screen, ending)) > 20, 'The central v2.0.2 sprite core must be visible');
+        omit = arms;
+        check(changed(tableau, screenPixels(screen, ending)) > 30, 'Azathoth’s eight chunky tentacles must appear');
+        omit = [];
+        // Measure each arm’s silhouette motion at a fixed magnification with the sky subtracted.
+        const phases = [10, 40];
+        const sky = phases.map(tick => partPixels([], tick));
+        for (const arm of arms) {
+          const samples = phases.map(tick => partPixels([arm], tick));
+          let edgeChanges = 0;
+          for (let i = 0; i < sky[0].length; i++) {
+            if ((samples[0][i] !== sky[0][i]) !== (samples[1][i] !== sky[1][i])) edgeChanges++;
+          }
+          check(edgeChanges > 8, 'Each chunky tentacle must visibly writhe in the defeat ending');
+        }
+        // Ensure the core’s bright white eye ring stays unobstructed by the tentacle roots.
+        const eyeOnly = partPixels([coreA], 10);
+        const fullCore = partPixels([coreA, ...arms], 10);
+        let whiteEye = 0, visibleWhite = 0;
+        for (let i = 0; i < eyeOnly.length; i++) {
+          const px = eyeOnly[i];
+          if ((px & 255) > 180 && ((px >>> 8) & 255) > 180 && ((px >>> 16) & 255) > 180) {
+            whiteEye++;
+            if (fullCore[i] === px) visibleWhite++;
+          }
+        }
+        check(whiteEye > 12 && visibleWhite >= whiteEye * 0.9,
+          'The central cyclopean eye must stay clear of the chunky tentacle roots');
+        const monster = presentation.getObjectByName('Azathoth approach');
+        check(monster && arms.every(arm => {
+          arm.geometry.computeBoundingBox();
+          return arm.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(arm.scale).length() > 60;
+        }) && arms.some(arm => arm.geometry.boundingBox.getSize(new THREE.Vector3()).multiply(arm.scale).x > 95),
+          'All eight chunky tentacles must retain their full v2.0.2 sweep');
+        check(approach.length === 5, 'Expected the hidden frame and the native zoom steps through the full-body pose');
+        let closeUp = ending;
+        for (let tick = ending.dialog.elapsed; tick < 120; tick++) closeUp = finale.frame();
+        approach.push(closeUp);
+        for (const sample of approach) {
+          const draw = sample.draws.find(d => d.op === 'spr' && [492, 494].includes(d.args[0]));
+          check(draw, 'Expected the original Azathoth sprite draw');
+          view.drawPresentation(screen, sample);
+          const full = readPixels();
+          omit = [monster];
+          view.drawPresentation(screen, sample);
+          const empty = readPixels();
+          omit = [];
+          const w = gpu.domElement.width;
+          let left = w, right = -1;
+          for (let i = 0; i < full.length; i += 4) {
+            if (full[i] === empty[i] && full[i + 1] === empty[i + 1] && full[i + 2] === empty[i + 2]) continue;
+            const x = (i / 4) % w;
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+          }
+          const zoom = draw.args[4];
+          if (!zoom) {
+            check(right < left, 'Azathoth must wait offscreen for the cartridge’s first positive sprite scale');
+          } else {
+            const canvas = gpu.domElement;
+            const fit = Math.min(canvas.clientWidth / 240, canvas.clientHeight / 136);
+            const span = Math.min(w, draw.args[7] * 8 * zoom * fit * w / canvas.clientWidth);
+            const center = monster.getWorldPosition(new THREE.Vector3()).project(camera);
+            check(Math.abs(center.x) < 0.01 && Math.abs(center.y) < 0.01,
+              'The monster must advance towards the center of the camera');
+            check(Math.abs((right - left + 1) / span - 1) < 0.2,
+              'The projected monster must grow in proportion to the original sprite on successive native zoom steps');
+            if (zoom === 12) {
+              omit = arms;
+              view.drawPresentation(screen, sample);
+              const armCoverage = changed(full, readPixels()) / (span * span);
+              omit = [];
+              check(armCoverage > 0.12 && armCoverage < 0.28,
+                'The chunky tentacles must carry substantial brick volume at the full-body pose');
+            }
+          }
+          if (sample === closeUp) {
+            omit = [monster, line];
+            view.drawPresentation(screen, sample);
+            const sky = readPixels();
+            omit = [];
+            let glyph = 0, clear = 0;
+            for (let i = 0; i < sky.length; i += 4) {
+              if (empty[i] < 80 || (empty[i] === sky[i] && empty[i + 1] === sky[i + 1] && empty[i + 2] === sky[i + 2])) continue;
+              glyph++;
+              if (full[i] === empty[i] && full[i + 1] === empty[i + 1] && full[i + 2] === empty[i + 2]) clear++;
+            }
+            check(glyph > 20 && clear > glyph * 0.97, 'The epilogue must remain readable in front of the close-up');
+          }
+        }
+        // In the deep close-up, verify the white eye stays near screen center and solid.
+        let nearEye = closeUp;
+        for (let tick = closeUp.dialog.elapsed; tick < 220; tick++) nearEye = finale.frame();
+        view.drawPresentation(screen, nearEye);
+        const nearRgba = readPixels();
+        const nw = gpu.domElement.width, nh = gpu.domElement.height;
+        let wx = 0, wy = 0, wn = 0;
+        for (let y = 0; y < nh; y++) {
+          for (let x = 0; x < nw; x++) {
+            const k = 4 * (y * nw + x);
+            if (nearRgba[k] > 180 && nearRgba[k + 1] > 180 && nearRgba[k + 2] > 180 && y > nh * 0.3) {
+              wx += x; wy += y; wn++;
+            }
+          }
+        }
+        check(wn > 120 && Math.abs(wx / wn - nw / 2) < nw * 0.08 && Math.abs(wy / wn - nh / 2) < nh * 0.1,
+          'The enlarged cyclopean eye must stay centered during the final close-up');
       } else {
         const studentModels = [];
         presentation.traverseVisible((o) => {
@@ -405,6 +616,25 @@
         omit = [];
       }
     }
+    // At 960 × 544 the room and its captions share an integer art grid.
+    // Hide the foreground and compare the sky itself, including its scroll.
+    gpu.domElement.style.height = '544px';
+    backdropOnly = true;
+    let previousSky;
+    for (const tick of [12, 33]) {
+      view.draw({ ...trial, tick });
+      const expected = readPixels();
+      if (previousSky) check(changed(expected, previousSky) > 50, 'The cartridge sky must scroll between samples');
+      previousSky = expected;
+      for (const [screen, state] of cutscenes) {
+        view.drawPresentation(screen, { ...state, tick });
+        const actual = readPixels();
+        check(actual.length === expected.length && changed(actual, expected) === 0,
+          'The ' + screen + ' sky must match the playable room at the same tick');
+      }
+    }
+    backdropOnly = false;
+    gpu.domElement.style.height = '';
     view.draw(trial);
     check(gpu.getDrawingBufferSize(new THREE.Vector2()).equals(worldSize),
       'The game must restore its own pixel resolution after a presentation');

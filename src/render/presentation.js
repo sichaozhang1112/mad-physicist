@@ -3,9 +3,10 @@
   const T = window.THREE;
   const width = 240,
     height = 136;
+  const skyInk = new T.MeshBasicMaterial({ color: window.MadCartridge.palette[0] });
 
   function lettering(cube, material, parent, value, x, y, z, options = {}) {
-    const { color = '#e7e9d9', scale = 1, depth = 1, small = false } = options;
+    const { color = '#e7e9d9', scale = 1, depth = 1, small = false, overSky = false } = options;
     const rows = window.ticFontRows,
       advance = small ? 4 : 6;
     const runs = [],
@@ -37,64 +38,39 @@
     }
     const group = new T.Group();
     const ink = new T.InstancedMesh(cube, material(color), runs.length);
+    const outline = overSky ? new T.InstancedMesh(cube, skyInk, runs.length) : null;
     const matrix = new T.Matrix4();
     runs.forEach(([col, row, span], i) => {
       matrix.makeScale(span * scale, scale, depth);
       matrix.setPosition((col + span / 2) * scale, -(row + 0.5) * scale, -depth / 2);
       ink.setMatrixAt(i, matrix);
+      if (outline) {
+        // A narrow dark margin stops a passing star from joining the bitmap strokes.
+        matrix.makeScale((span + 1.5) * scale, 2.5 * scale, 0.1);
+        matrix.setPosition((col + span / 2) * scale, -(row + 0.5) * scale, -depth - 0.1);
+        outline.setMatrixAt(i, matrix);
+      }
     });
     ink.frustumCulled = false;
     ink.castShadow = ink.receiveShadow = true;
     group.position.set(x, -y, z);
     group.name = value;
     group.add(ink);
+    if (outline) {
+      outline.frustumCulled = false;
+      group.add(outline);
+    }
     group.setVisibleCharacters = (n) => {
       ink.count = ends[Math.max(0, Math.min(ends.length - 1, n))];
+      if (outline) outline.count = ink.count;
     };
     parent.add(group);
     return group;
   }
 
-  function starfield(cube) {
-    const stars = [];
-    let seed = 2019;
-    function random() {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return seed / 4294967296;
-    }
-    for (let i = 0; i < 840; i++) {
-      const x = (random() - 0.5) * 900,
-        y = (random() - 0.5) * 900;
-      const z = -33 - 45 * random(),
-        brightness = random();
-      stars.push([
-        x,
-        y,
-        z,
-        brightness > 0.9 ? 1.1 : 0.7,
-        brightness > 0.9 ? 1.1 : 0.7,
-        brightness > 0.8 ? '#afbdba' : '#536578'
-      ]);
-      if (brightness > 0.965) {
-        stars.push([x, y, z - 0.3, 3.1, 0.55, '#798d9a'], [x, y, z - 0.3, 0.55, 3.1, '#798d9a']);
-      }
-    }
-    const mesh = new T.InstancedMesh(cube, new T.MeshBasicMaterial(), stars.length);
-    mesh.name = 'Distant stars';
-    const matrix = new T.Matrix4(),
-      color = new T.Color();
-    stars.forEach(([x, y, z, w, h, ink], i) => {
-      matrix.makeScale(w, h, 0.5).setPosition(x, y, z);
-      mesh.setMatrixAt(i, matrix);
-      mesh.setColorAt(i, color.set(ink));
-    });
-    return mesh;
-  }
-
-  window.createVoxelPresentation = function createVoxelPresentation(splats, pixelLook, stationWall, makeStoryTendrils) {
+  window.createVoxelPresentation = function createVoxelPresentation(splats, pixelLook, makeStoryTendrils, drawBackdrop) {
     const scene = new T.Scene(),
       camera = new T.OrthographicCamera(-120, 120, 68, -68, 1, 600);
-    scene.background = new T.Color('#100c1c');
     camera.position.z = 240;
     const cube = new T.BoxGeometry(1, 1, 1),
       materials = new Map();
@@ -112,7 +88,6 @@
         return mesh;
       },
       text: (...args) => lettering(cube, material, ...args),
-      stationWall,
       splats,
       tentacle: (parent, points, options) => window.createVoxelTentacle(parent, points, options, splats),
       sculpt(parent, id, w, h, keyColor, shape, x, y, z, scale, angle = 0) {
@@ -140,8 +115,6 @@
     const fill = new T.DirectionalLight(0xafdaec, 0.88);
     fill.position.set(110, 15, 75);
     scene.add(fill);
-    const stars = starfield(cube);
-    scene.add(stars);
     let title, story;
     // The prompt lives on the front glass, independent of the opening envelope's hinge.
     const glass = new T.Group();
@@ -151,7 +124,7 @@
     scene.add(glass);
     const promptLabel = 'Press any key to continue';
     const promptWidth = 6 * promptLabel.length;
-    const prompt = stage.text(glass, promptLabel, 0, 0, 0, { color: '#baccc4', depth: 0.75 });
+    const prompt = stage.text(glass, promptLabel, 0, 0, 0, { color: '#baccc4', depth: 0.75, overSky: true });
     prompt.children[0].castShadow = false;
     prompt.visible = false;
     function draw(renderer, canvas, screen, frame, promptRect) {
@@ -185,7 +158,6 @@
       camera.bottom = -camera.top;
       camera.updateProjectionMatrix();
       splats.uniforms.pixelsPerUnit.value = ph / (2 * camera.top);
-      stars.position.set(3 * Math.sin(frame.tick / 470), 1.3 * Math.sin(frame.tick / 680), 0);
       prompt.visible = !!rect;
       if (prompt.visible) {
         const em = Math.min((promptRect.width * 0.9) / promptWidth, (promptRect.height * 0.52) / 5) / fit;
@@ -200,6 +172,7 @@
       }
       if (pixelLook) pixelLook.begin(pw, ph);
       else renderer.setRenderTarget(null);
+      drawBackdrop(frame.tick);
       renderer.render(scene, camera);
       pixelLook?.present();
       return screen === 'title' ? title.menuBounds : null;

@@ -4,6 +4,12 @@
   'use strict';
 
   const step = 0.045;
+  const sampleRadius = step * 0.77;
+  const studentRadius = step * 0.88;
+  window.actorVoxels = Object.freeze({
+    step, radius: sampleRadius, studentRadius, presentationScale: 13,
+    surface(trackParts = false) { return sculpture(trackParts, true); }
+  });
   const ink = '#232735',
     steel = '#667582',
     pale = '#e1e7da',
@@ -31,7 +37,7 @@
     rightLeg = 2,
     freeArm = 3,
     swordArm = 4;
-  function sculpture(trackWalkParts) {
+  function sculpture(trackWalkParts, signedY = false) {
     let walkPart = 0;
     const parts = trackWalkParts ? [] : null;
     const cells = new Map();
@@ -157,10 +163,10 @@
           nz = (0.92 * az) / al + (0.08 * nz) / ol;
         }
         const length = Math.hypot(nx, ny, nz) || 1;
-        position.push(x * step, Math.max(0, y * step), z * step);
+        position.push(x * step, signedY ? y * step : Math.max(0, y * step), z * step);
         normal.push(nx / length, ny / length, nz / length);
         rgb.push(...shade);
-        radius.push(step * 0.77);
+        radius.push(sampleRadius);
         if (parts) parts.push(part);
       }
       const geometry = new THREE.BufferGeometry();
@@ -1046,7 +1052,7 @@
       }
       // The projected splat still needs to overlap adjacent samples after the silhouette is widened.
       const radii = geometry.attributes.radius;
-      for (let i = 0; i < radii.count; i++) radii.setX(i, step * 0.88);
+      for (let i = 0; i < radii.count; i++) radii.setX(i, studentRadius);
       geometry.computeBoundingSphere();
     }
     if ([161, 226, 483, 484, 485, 496, 497, 498, 422, 424, 426, 454, 456, 458].includes(id)) {

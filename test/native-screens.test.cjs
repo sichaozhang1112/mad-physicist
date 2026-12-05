@@ -112,6 +112,48 @@ test('one manual turn advances each still-typing opening page without consuming 
   assert.deepEqual([frame.level, frame.player.x, frame.player.y], [1, 80, 72]);
 });
 
+test('Azathoth finishes its approach and returns control at the current checkpoint without input', () => {
+  const game = gameWith(`
+    gs=2; t=900; local simulate=TIC
+    function TIC()
+      if t==900 then loadLevel(7); Trinity:init(); pl.maxHp=200; pl:hpUp(300) end
+      simulate()
+    end`);
+  let frame = game.frame();
+  assert.equal(frame.dialog.id, 7);
+  assert.equal(frame.dialog.elapsed, 1, 'the dream clock starts on entry even late in a run');
+  for (let i = 1; i < 240; i++) frame = game.frame();
+  assert.equal(frame.dialog.elapsed, 240);
+  assert.deepEqual(frame.dialog.visible, frame.dialog.lines, 'the complete dream caption must be readable before respawn');
+  assert.ok(frame.draws.some((d) => d.op === 'spr' && [492, 494].includes(d.args[0]) && d.args[4] === 60),
+    'the automatic transition must allow the full close-up');
+  const returned = game.frame();
+  assert.equal(returned.scene, 'play');
+  assert.equal(returned.nativeScreen, null);
+  assert.equal(returned.dialog, null);
+  assert.equal(returned.level, 7);
+  assert.equal(returned.player.dead, false);
+  assert.equal(returned.player.hp, 50);
+  assert.equal(returned.player.attacking, false, 'returning must not fire a sword input');
+  assert.ok(game.frame([false, false, false, true]).player.x > returned.player.x);
+});
+
+test('a manual skip at the dream timeout is consumed before the student regains control', () => {
+  const game = gameWith(`
+    gs=2; local simulate=TIC
+    function TIC()
+      if t==0 then
+        loadLevel(7); Trinity:init(); pl.maxHp=200; pl:hpUp(300)
+        uiManager[#uiManager].ti=239
+      end
+      simulate()
+    end`);
+  assert.equal(game.frame().dialog.elapsed, 240);
+  const confirm = [false, false, false, false, true];
+  assert.equal(game.frame(confirm).dialog, null);
+  assert.equal(game.frame(confirm).player.attacking, false);
+});
+
 test('the ending waits for a fresh press before credits, then the title can start another game', () => {
   const game = gameWith(`
     gs=2; local simulate=TIC
@@ -124,7 +166,7 @@ test('the ending waits for a fresh press before credits, then the title can star
     game.frame(heldAttack);
     frame = game.frame();
   }
-  for (let i = 0; i < 180; i++) frame = game.frame(heldAttack);
+  for (let i = 0; i < 300; i++) frame = game.frame(heldAttack);
   assert.equal(frame.dialog?.id, 8, 'Holding the attack that ended the fight cannot dismiss the epilogue');
   assert.equal(frame.dialog.visible.join(' '), 'The student goes back to school.');
   frame = game.frame([], undefined, true);

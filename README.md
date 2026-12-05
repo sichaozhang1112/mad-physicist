@@ -2,7 +2,7 @@
 
 [Play the game](https://sichaozhang1112.github.io/mad-physicist/)
 
-A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The observatory window uses the classroom’s wall tiles. The original title music plays as two matte tendrils form “3D” behind the copper letters, with only their tips curling forward. Each row of the title bobs in time with its original cartridge sprites. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
+A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The title frame uses the stepped lintel, fluted posts and recessed sill from the original title map, extruded into shallow steel relief. The same scrolling cartridge star map appears behind the rooms, title, invitation, credits and endings. The original title music plays as the two rows of copper lettering bob in time with their cartridge sprites. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
 
 ## Play locally
 
@@ -29,7 +29,7 @@ On the title screen, use the up and down arrows to highlight **Start game** or *
 
 Talk to each teacher to earn their artifact. Touch controls sit directly over the play area. In the final battle, Trinity’s health bar aligns with the student’s status bar on wide screens and with the equipment row on narrow screens. [Final battle HUD](previews/trinity-hud.png)
 
-Both endings play out in voxels. After victory, the epilogue waits for a key press or a tap on the prompt before opening the credits. Tentacles follow the invitation’s folds into its wax seal and wind around the rivets on the credit plaque, where a Newton’s cradle swings beside the names. The title and pause menus also open the plaque. Restarting returns to the title screen. [Preview both endings (spoilers)](previews/endings.webp)
+Both endings play out in voxels. Azathoth alternates between its two sculpted cartridge sprites (`492` and `494`) surrounded by eight wide writhing tentacles built from the same coarse beveled voxel bricks and crimson/rust palette. The creature advances from a distant point to a close-up centered on its single eye at the magnification drawn by the cartridge. After four seconds the student automatically respawns in the final hall. After victory, the epilogue waits for a key press or a tap on the prompt before opening the credits. A Newton’s cradle swings beside the names on the credit plaque. The title and pause menus also open the plaque. Restarting returns to the title screen. [Preview both endings (spoilers)](previews/endings.webp) · [Compare earlier Coiled Eye tentacle studies](previews/azathoth/index.html)
 
 ## Map and artwork
 
@@ -41,7 +41,7 @@ Heat ignites connected butter tiles. Floor fire and fire gates use clusters of t
 
 Characters and items are sculpted from their original sprites and sampled as colored points with surface normals. WebGL renders the points with Gaussian weights, lighting and depth, then resolves the image to a limited palette. Terrain meshes use cartridge textures. The world and HUD share a pixel grid and are scaled with nearest-neighbor sampling. [Rendering reference](https://github.com/siliconjungle/shapeshift-labs-ink-studio)
 
-[Try three tendril placements with three different motions on the invitation and credits](https://sichaozhang1112.github.io/mad-physicist/previews/tendrils/) · [Title, letter and credits in motion](previews/title-and-tendrils.webp) · [Title screen](previews/title.png) · [Opening letter and credits](previews/opening-and-credits.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
+[Title, letter and credits in motion](previews/title-and-tendrils.webp) · [Title screen](previews/title.png) · [Opening letter and credits](previews/opening-and-credits.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
 
 ## Repository layout
 

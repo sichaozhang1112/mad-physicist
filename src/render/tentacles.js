@@ -26,7 +26,8 @@
     if (motion !== undefined && !['tip', 'wave', 'grip'].includes(motion)) {
       throw new Error('Unknown tendril motion: ' + motion);
     }
-    const suckers = finish === 'suckers', ribbon = finish === 'ribbon';
+    const ridged = finish === 'ridged' || finish === 'suckers';
+    const ribbon = finish === 'ribbon';
     const thickness = ribbon ? 0.24 : 1;
     const curve = new T.CatmullRomCurve3(points.map(([x, y, z = 0]) => new T.Vector3(x, -y, z)));
     const length = curve.getLength();
@@ -61,7 +62,7 @@
       tangent.subVectors(rest[Math.min(i + 1, lengthSteps)], rest[Math.max(0, i - 1)]).normalize();
       crossSection(tangent, side, face);
       const r = tipRadius + (radius - tipRadius) * Math.pow(1 - t, 0.8);
-      const crease = suckers ? Math.max(0, Math.cos((distance * tau) / (radius * 1.6))) ** 6 : 0;
+      const crease = ridged ? Math.max(0, Math.cos((distance * tau) / (radius * 1.6))) ** 6 : 0;
       const width = r * (1 - 0.075 * crease);
       // A ribbon turns about its spine, exposing its narrow edge along each fold.
       const roll = ribbon ? 1.65 * Math.sin(t * tau + phase) : 0;
@@ -75,7 +76,7 @@
         const angle = (tau * (j + (i % 2) * 0.35)) / around;
         const a = Math.sin(angle),
           b = Math.cos(angle);
-        if (suckers) {
+        if (ridged) {
           const oral = Math.max(0, Math.cos(angle - oralAngle)) ** 5;
           const grain = ((i * 17 + j * 31 + ((i * j) % 7)) % 11) / 10;
           pigment
@@ -108,7 +109,7 @@
       }
 
       // Raised lips and a recessed dark pit make individual suckers legible from the front.
-      if (suckers && distance >= nextCup && r > cell * 1.45) {
+      if (finish === 'suckers' && distance >= nextCup && r > cell * 1.45) {
         const a = Math.sin(oralAngle),
           b = Math.cos(oralAngle);
         const cup = Math.max(0.45, 0.43 * r),
@@ -206,7 +207,7 @@
     }
 
     function poseAmbient(tick) {
-      const clock = tick * (suckers ? 0.052 : 0.033);
+      const clock = tick * (ridged ? 0.052 : 0.033);
       for (let i = 0; i <= lengthSteps; i++) {
         const t = i / lengthSteps;
         const wave = (t * length * tau) / Math.max(22, radius * 16) + phase - clock;

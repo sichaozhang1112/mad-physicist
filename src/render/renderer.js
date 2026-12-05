@@ -986,6 +986,7 @@
 
   const lavaSurfaceGLSL = `
     uniform float lavaTime;
+    uniform vec2 lavaMapOrigin;
     varying float shoreCode;
 
     vec2 lavaHash(vec2 p) {
@@ -1009,40 +1010,7 @@
       return min(min(d.x,d.y),min(d.z,d.w));
     }
     // Chunk-independent patterns drawn in the same eight texels per tile as the cart.
-    uniform int lavaStyle;
     uniform vec3 lavaInks[5];
-
-    float fracturedLava(vec2 p, float t) {
-      vec2 drift = p - vec2(.24,.085)*t;
-      vec2 bend = vec2(lavaNoise(drift*.53 + vec2(3.,.06*t)),
-                       lavaNoise(drift*.47 + vec2(-.05*t,9.))) - .5;
-      vec2 q = (drift + 1.25*bend)*vec2(.78,1.04);
-      vec2 cell = floor(q), f = fract(q);
-      float first = 8., second = 8.;
-      for (int y=-1; y<=1; y++) for (int x=-1; x<=1; x++) {
-        vec2 n=vec2(float(x),float(y));
-        vec2 offset=n+.17+.66*lavaHash(cell+n)-f;
-        float d=dot(offset,offset);
-        second=min(second,max(first,d));
-        first=min(first,d);
-      }
-      float seam=sqrt(second)-sqrt(first);
-      float current=lavaNoise(drift*.84+vec2(8.,4.));
-      float crack=1.-smoothstep(.018,.24,seam);
-      return .11+.29*current+.50*crack+.20*smoothstep(.54,.86,current);
-    }
-
-    float ribbonLava(vec2 p, float t) {
-      // Long, hooked bands recall the native diagonal stripes. Both banks share the same flow.
-      float bend=.32*sin(.88*p.x+.57*p.y-.21*t)
-                +.20*sin(.74*p.y-.38*p.x+.15*t);
-      float lane=dot(p,vec2(.35,.67))+bend-.22*t;
-      float ribbon=.5+.5*cos(6.28318*lane);
-      float taper=lavaNoise(p*.69-vec2(.10*t,.018*t));
-      float fold=1.-smoothstep(.04,.14,abs(fract(lane+.20)-.5));
-      return .32+.47*smoothstep(.39,.76,ribbon)+.16*fold
-             +.16*smoothstep(.57,.80,taper)*smoothstep(.81,.98,ribbon);
-    }
 
     float emberLava(vec2 p, float t) {
       // Each vent rises from the same bed, opens a bright crescent, and leaves a cooling ring.
@@ -1063,11 +1031,10 @@
 
     vec3 lavaSurface(vec2 world, float bits, vec3 litBase) {
       vec2 p=(floor(world*8.)+.5)/8.;
+      // Neighbouring rooms can see the same pool through the wrapped cartridge map.
+      p=mod(p+lavaMapOrigin,vec2(240.,136.));
       float t=floor(lavaTime*12.)/12.;
-      float heat;
-      if(lavaStyle==1) heat=ribbonLava(p,t);
-      else if(lavaStyle==2) heat=emberLava(p,t);
-      else heat=fracturedLava(p,t);
+      float heat=emberLava(p,t);
       float shore=bankDistance(p,bits);
       heat-=.24*(1.-smoothstep(.035,.22,shore));
       if(heat<.20) return lavaInks[0]*(.90+.1*clamp(litBase.r,0.,1.));
@@ -1078,7 +1045,11 @@
     }
   `;
 
-  function starBackdrop() {
+  function gameViewHalfHeight(aspect) {
+    return aspect < 1 ? 9.15 / aspect : Math.min(9.1, Math.max(5.3, 12.7 / aspect));
+  }
+
+  function starBackdrop(renderer, canvas) {
     // This is the cartridge's scrolling background map from iMapManager:draw().
     const width = 240,
       height = 136,
@@ -1101,13 +1072,40 @@
     tex.needsUpdate = true;
     const scene = new T.Scene(),
       cam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 2);
-    const plate = new T.Mesh(
-      new T.PlaneGeometry(2, 2),
-      new T.MeshBasicMaterial({ map: tex, depthWrite: false })
-    );
-    plate.position.z = -1;
+    // The foreground can have a finer grid for lettering. Always sample the sky at
+    // the centers of the gameplay pixels, including on narrow and tall viewports.
+    const grid = new T.Vector2();
+    const sample = new T.Vector4();
+    const plate = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: { starMap: { value: tex }, starGrid: { value: grid }, skySample: { value: sample } },
+      vertexShader: `varying vec2 skyUV;
+        void main() { skyUV = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+      fragmentShader: `uniform sampler2D starMap;
+        uniform vec2 starGrid;
+        uniform vec4 skySample;
+        varying vec2 skyUV;
+        void main() {
+          vec2 pixel = floor(skyUV * starGrid) + .5;
+          gl_FragColor = texture2D(starMap, pixel * skySample.xy + skySample.zw);
+          #include <colorspace_fragment>
+        }`
+    }));
+    plate.frustumCulled = false;
+    scene.name = 'Cartridge starfield';
     scene.add(plate);
-    return { scene, cam, tex };
+    function draw(tick) {
+      const w = Math.max(1, canvas.clientWidth), h = Math.max(1, canvas.clientHeight);
+      const { width: pw, height: ph } = window.gamePixelGrid(w, h);
+      grid.set(pw, ph);
+      const rows = Math.max(1, gameViewHalfHeight(w / h) * 16 / height);
+      sample.set(rows * height / (width * ph), rows / ph, -tick * 3 / width, 0);
+      renderer.clear();
+      renderer.render(scene, cam);
+      renderer.clearDepth();
+    }
+    return { tex, sample, draw };
   }
 
   function splatMaterial() {
@@ -1120,11 +1118,13 @@
         varying vec3 pigment;
         varying float lighting;
         void main(){
-          vec4 p=modelViewMatrix*vec4(position,1.0);
+          float sampleRadius=radius;
+          vec3 n=normalize(mat3(modelMatrix)*normal);
+          #include <begin_vertex>
+          vec4 p=modelViewMatrix*vec4(transformed,1.0);
           gl_Position=projectionMatrix*p;
           float size=length(modelMatrix[0].xyz);
-          gl_PointSize=max(1.35,3.24*radius*pixelsPerUnit*size);
-          vec3 n=normalize(mat3(modelMatrix)*normal);
+          gl_PointSize=max(1.35,3.24*sampleRadius*pixelsPerUnit*size);
           lighting=clamp(.70+.52*dot(n,normalize(vec3(-.45,.8,.57))),.56,1.22);
           pigment=color;
         }`,
@@ -1173,7 +1173,7 @@
     canvas.style.imageRendering = 'pixelated';
     const scene = new T.Scene(),
       atlas = atlasTexture(),
-      back = starBackdrop();
+      back = starBackdrop(renderer, canvas);
     const wallCutaway = false;
     const pixelLook = window.createPixelLook?.(T, renderer, wallCutaway);
     const boundaries = [
@@ -1190,7 +1190,6 @@
       clipShadows: true
     });
     if (wallCutaway) hullMaterial.defines = { WALL_CUTAWAY: 1 };
-    const skySample = new T.Vector4();
     // Draw gameplay features alone at native art resolution to find their actual screen coverage
     // and depth. Only hull fragments in front of those features will be cut away.
     const featureLayer = 1;
@@ -1258,23 +1257,18 @@
     featureMaterial.defaultAttributeValues.radius = [0];
     featureMaterial.defaultAttributeValues.fixture = [0];
     const lavaTime = { value: 0 };
-    const lavaStyle = { value: 0 };
+    const lavaMapOrigin = { value: new T.Vector2() };
     const lavaInks = { value: [new T.Color('#532731'), palette[12], palette[4], palette[5], palette[3]] };
-    function setLavaStyle(id) {
-      const index = ['crust', 'ribbons', 'embers'].indexOf(id);
-      if (index < 0) throw new RangeError('Unknown lava style: ' + id);
-      lavaStyle.value = index;
-    }
     hullMaterial.onBeforeCompile = (shader) => {
       shader.uniforms.lavaTime = lavaTime;
-      shader.uniforms.lavaStyle = lavaStyle;
+      shader.uniforms.lavaMapOrigin = lavaMapOrigin;
       shader.uniforms.lavaInks = lavaInks;
       shader.uniforms.featureDepth = { value: featureDepth.texture };
       shader.uniforms.studentDeck = { value: studentDeck };
       shader.uniforms.revealStudent = revealStudent;
       shader.uniforms.artTexel = { value: artTexel };
       shader.uniforms.stationSky = { value: back.tex };
-      shader.uniforms.skySample = { value: skySample };
+      shader.uniforms.skySample = { value: back.sample };
       shader.vertexShader =
         'attribute float pane, lavaShore, fixture; varying float glazing, shoreCode, fixtureKind; varying vec3 hullPosition;\n' +
         shader.vertexShader.replace(
@@ -1590,7 +1584,7 @@
         logicalWidth = pw;
         logicalHeight = ph;
       }
-      const hh = aspect < 1 ? 9.15 / aspect : Math.min(9.1, Math.max(5.3, 12.7 / aspect));
+      const hh = gameViewHalfHeight(aspect);
       camera.left = -hh * aspect;
       camera.right = -camera.left;
       camera.top = hh;
@@ -1955,6 +1949,7 @@
       lastFrame = frame;
       sizeView();
       lavaTime.value = frame.tick / 60;
+      lavaMapOrigin.value.set(frame.map.x, frame.map.y);
       const p = frame.player,
         cx = (p.x + p.w / 2) * unit,
         cz = (p.y + p.h / 2) * unit;
@@ -2081,37 +2076,26 @@
       cue.needsUpdate = true;
       fx.instanceMatrix.needsUpdate = true;
       if (fx.instanceColor) fx.instanceColor.needsUpdate = true;
-      const skyRows = Math.max(1, ((camera.top - camera.bottom) * 8) / 136);
-      back.tex.repeat.set((((logicalWidth / logicalHeight) * 136) / 240) * skyRows, skyRows);
-      back.tex.offset.x = (-frame.tick * 3) / 240;
-      skySample.set(
-        back.tex.repeat.x / logicalWidth,
-        back.tex.repeat.y / logicalHeight,
-        back.tex.offset.x,
-        0
-      );
       if (wallCutaway) {
         renderCutawayMask();
         projectedStudent.set(cx, .85, cz).project(camera);
       }
       pixelLook?.begin(logicalWidth, logicalHeight, projectedStudent, splats.uniforms.pixelsPerUnit.value);
-      drawWorld();
+      drawWorld(frame.tick);
       if (wallCutaway && pixelLook) {
         pixelLook.beginReveal();
         const updateShadows = renderer.shadowMap.autoUpdate;
         renderer.shadowMap.autoUpdate = false;
         revealStudent.value = true;
-        drawWorld();
+        drawWorld(frame.tick);
         revealStudent.value = false;
         renderer.shadowMap.autoUpdate = updateShadows;
       }
       pixelLook?.present();
     }
 
-    function drawWorld() {
-      renderer.clear();
-      renderer.render(back.scene, back.cam);
-      renderer.clearDepth();
+    function drawWorld(tick) {
+      back.draw(tick);
       renderer.render(scene, camera);
     }
     function opOutside(e) {
@@ -2130,28 +2114,10 @@
     let presentation;
     function drawPresentation(screen, frame, promptRect) {
       if (!presentation) {
-        // The observatory uses the same tile stamps, extruded sides and nearest-filtered atlas
-        // as a room. Its metalwork is outside the playable map's clipping planes.
-        const material = new T.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
-        const stationWall = (width, height, tile) => {
-          const wall = new T.Group();
-          const map = { x: 0, y: 0, tiles: new Uint8Array(cart.map.length) };
-          const occupied = new Set(), stride = Math.ceil(width / 8);
-          for (let z = 0; z < height; z++) {
-            for (let x = 0; x < width; x++) {
-              const id = tile(x, z, width, height);
-              if (!id) continue;
-              map.tiles[z * mapWidth + x] = id;
-              occupied.add((z >> 3) * stride + (x >> 3));
-            }
-          }
-          for (const c of occupied) wall.add(buildChunk(map, 1, c % stride, Math.floor(c / stride), material));
-          return wall;
-        };
-        presentation = window.createVoxelPresentation(splats, pixelLook, stationWall, makeStoryTendrils);
+        presentation = window.createVoxelPresentation(splats, pixelLook, makeStoryTendrils, back.draw);
       }
       return presentation.draw(renderer, canvas, screen, frame, promptRect);
     }
-    return { draw, drawPresentation, setLavaStyle, orbit, groundPoint, walkDirection };
+    return { draw, drawPresentation, orbit, groundPoint, walkDirection };
   };
 })();

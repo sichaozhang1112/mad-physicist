@@ -205,6 +205,13 @@
 
     function stepCartridge(turnIntroPage, mx, my, x, y)
       local overlay = uiManager[#uiManager]
+      -- Let the four-second dream play through its close-up, then use the
+      -- cartridge's own defeat callback to revive the student in the same room.
+      -- A simultaneous manual skip is consumed by the dialog during TIC().
+      if overlay.id == 7 and overlay.ti >= 4 * 60 and not btnp(4) then
+        overlay:remove()
+        overlay = uiManager[#uiManager]
+      end
       if turnIntroPage and overlay.id == 1 then overlay.ti = overlay.maxT end
       local screen = gs == 0 and "title" or gs == 1 and "credits" or overlay.id and "dialog"
       viewLayer(gs == 2 and "world" or "menu", screen)

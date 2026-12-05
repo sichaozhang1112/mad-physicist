@@ -75,8 +75,8 @@
     function step(f) {
       if (f.scene === 'menu') return { buttons: [true, false, false, false, f.tick % 2 === 0] };
       if (f.dialog) {
-        if (f.dialog.id === 8) return { buttons: [] };
         if (f.dead) lastRoom = -1;
+        if (f.dialog.id === 7 || f.dialog.id === 8) return { buttons: [] };
         return { buttons: [false, false, false, false, f.tick % 12 === 0] };
       }
       if (f.scene !== 'play' || !f.level || f.dead) return { buttons: [] };

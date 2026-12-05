@@ -24,60 +24,58 @@
     return mesh;
   }
 
-  function hull(group, stage) {
-    let wall, columns, rows;
-    // Read the classroom's north window bay and its instrument bench directly from the map.
-    const cart = window.MadCartridge.map;
-    const windows = cart.slice(3 * 240 + 9, 3 * 240 + 16);
-    const instruments = cart.slice(4 * 240 + 9, 4 * 240 + 16);
-
-    function tile(x, z, w, h) {
-      const side = Math.min(x, w - 1 - x);
-      const end = Math.min(z, h - 1 - z);
-      const north = z < h / 2;
-      if (side === 0) return x === 0 ? 88 : 89;
-      if (end === 0) return north ? 79 : 78;
-      if (side + end <= 5) {
-        if (side === 2 && end === 2) return 148;
-        if (side + end === 5) return north ? (x === side ? 73 : 72) : (x === side ? 103 : 102);
-        if (side + end === 4) return 42;
-        return side === 1 ? 63 : 62;
+  function hull(group) {
+    const { map, pixels, palette } = window.MadCartridge;
+    const frame = new T.Group();
+    frame.name = 'Title bay frame';
+    group.add(frame);
+    // drawMenu() overlays the map at (120,119) using color 1 as its window opening.
+    const xs = [0, 64, 176, 240], ys = [0, 32, 112, 136];
+    const slices = [];
+    function sample(x, y) {
+      const id = map[(119 + (y >> 3)) * 240 + 120 + (x >> 3)];
+      return pixels[id * 64 + (y & 7) * 8 + (x & 7)];
+    }
+    for (let row = 0; row < 3; row++) {
+      for (let col = 0; col < 3; col++) {
+        if (row === 1 && col === 1) continue;
+        const w = xs[col + 1] - xs[col], h = ys[row + 1] - ys[row];
+        const lines = Array.from({ length: h }, (_, y) =>
+          Uint8Array.from({ length: w }, (_, x) => sample(xs[col] + x, ys[row] + y))
+        );
+        const panel = blocks(frame, 'Title bay casting', (box) => {
+          for (let y = 0; y < h;) {
+            const line = lines[y];
+            let endY = y + 1;
+            while (endY < h && lines[endY].every((ink, x) => ink === line[x])) endY++;
+            for (let x = 0; x < w;) {
+              const ink = line[x];
+              let endX = x + 1;
+              while (endX < w && line[endX] === ink) endX++;
+              if (ink !== 1) {
+                const lip = ink === 10 ? 0 : ink === 11 ? 0.8 : 1.45;
+                box(x, y, lip, endX - x, endY - y, lip + 5, palette[ink]);
+              }
+              x = endX;
+            }
+            y = endY;
+          }
+        });
+        // The broad metal bands are lit by their relief; self-shadow dithering muddies the seams.
+        panel.receiveShadow = false;
+        slices.push({ panel, row, col, w, h });
       }
-      if (end === 1) {
-        const bay = (side - 4) % 9;
-        if (bay < 2) return bay === 0 ? 63 : 61;
-        return (north ? windows : instruments)[bay - 2];
-      }
-      if (side === 1) {
-        const bay = (end - 4) % 12;
-        if (bay === 0) return 148;
-        if (bay === 1 || bay === 11) return 83;
-        if (bay === 3 || bay === 7) return 107;
-        // The original keyed jamb pieces leave a slit between the rail and the pressure hull.
-        if (bay >= 4 && bay <= 6) return x === side ? 8 : 9;
-        return x === side ? 88 : 89;
-      }
-      return 0;
     }
 
+    // Keep the stepped shoulders and fluted posts the same size on wide and tall displays.
     return (width, height) => {
-      const pitch = Math.max(9.5, width / 230, height / 126);
-      const w = Math.round(width / pitch) + 2, h = Math.round(height / pitch) + 2;
-      if (w !== columns || h !== rows) {
-        if (wall) {
-          wall.removeFromParent();
-          for (const chunk of wall.children) chunk.geometry.dispose();
-        }
-        wall = stage.stationWall(w, h, tile);
-        wall.name = 'Classroom bulkhead';
-        wall.rotation.x = Math.PI / 2;
-        group.add(wall);
-        columns = w;
-        rows = h;
+      const cornerScale = 0.78;
+      const x = [-width / 2, -width / 2 + 64 * cornerScale, width / 2 - 64 * cornerScale, width / 2];
+      const y = [-height / 2, -height / 2 + 32 * cornerScale, height / 2 - 24 * cornerScale, height / 2];
+      for (const { panel, row, col, w, h } of slices) {
+        panel.position.set(120 + x[col], -(68 + y[row]), 0);
+        panel.scale.set((x[col + 1] - x[col]) / w, (y[row + 1] - y[row]) / h, 1);
       }
-      const sx = width / (w - 1.4), sy = height / (h - 1.4);
-      wall.scale.set(sx, pitch * 0.62, sy);
-      wall.position.set(120 - width / 2 - 0.7 * sx, -68 + height / 2 + 0.7 * sy, -6);
     };
   }
 
@@ -135,38 +133,6 @@
     return row;
   }
 
-  function dimensionMark(sign, stage) {
-    // The cold metal spines run behind the copper faces (z=4.4). Only the
-    // tips thread back through the lower casting. The bowls sit in the gap.
-    const three = stage.tentacle(sign, [
-      [-28, -21, -6.5], [-27, -15, -5.8], [-24, -8.7, -4.5], [-20.4, -6.2, -4.5],
-      [-16.5, -8.4, -4.5], [-10.5, -9.9, -4.5], [-5.8, -8.8, -4.2],
-      [-3.4, -6.3, -4], [-5.2, -3.3, -3.8], [-9.6, -1.4, -4], [-14.5, -1, -4.5],
-      [-9.2, 0.3, -4.5], [-4.6, 1.7, -4.5], [-3.7, 3.7, -4.3], [-5.9, 5.7, -4],
-      [-11.5, 7, -3.8], [-16.5, 6.2, -4], [-20.8, 4.9, -4.5], [-25.3, 7.8, -5.2],
-      [-29.7, 10.7, -5.6], [-31.2, 15.4, -4], [-33.2, 18, 0.8],
-      [-36.5, 18.2, 5.8], [-38.7, 16.6, 6.3], [-39.2, 14.4, 3.1]
-    ], {
-      finish: 'smooth', color: '#4b6d73', belly: '#91a9ad', highlight: '#a9c2bc',
-      radius: 1.95, tipRadius: 0.38, amplitude: 0.85, phase: 0.35, name: 'Tentacle numeral 3'
-    });
-
-    const d = stage.tentacle(sign, [
-      [-17, 16.5, -7.4], [-12.6, 13, -6.3], [-8.2, 9, -4.5], [-5, 6.7, -2.2],
-      [-2, 6.4, -1.6], [1.6, 7.7, -3], [5.2, 7.1, -4.5], [5.8, 3.5, -5],
-      [5.4, -1.2, -5.3], [5.4, -7.5, -5.4], [6.2, -9.5, -5.3],
-      [12.9, -9.6, -5.1], [19, -8, -4.5], [22.8, -4.7, -4],
-      [24.1, 0.2, -4], [22.1, 3.9, -4], [18.6, 5.7, -4.4],
-      [13, 6.5, -4.9], [8.7, 6.4, -5.1], [5.7, 6.1, -5.3],
-      [3.1, 6.8, -5.5], [0.1, 9.1, -4.3], [-2.3, 10.1, -1.2],
-      [-3, 9.6, 3.2], [-2.6, 8.7, 5.8], [-1.3, 8.3, 6]
-    ], {
-      finish: 'smooth', color: '#50607a', belly: '#8489a1', highlight: '#abb7c4',
-      radius: 1.95, tipRadius: 0.4, amplitude: 0.85, phase: 2.4, name: 'Tentacle letter D'
-    });
-    return [three, d];
-  }
-
   // A distant, slow-turning ringed body gives the observatory a second depth plane.
   function moon(parent) {
     const body = new T.Group();
@@ -219,9 +185,6 @@
     rack.add(indicator);
     blocks(indicator, 'Selected key', (box) => {
       box(x + 1, 1, 1, 2, h - 2, 1, '#a5ce70');
-      const mid = h / 2;
-      box(x + 5, mid - 2, 1, 2, 4, 1, '#94ba66');
-      box(x + 7, mid - 1, 1, 1, 2, 1, '#d8df9d');
     });
     const scale = tall ? 1.85 : 1.1;
     const labels = ['start game', 'credits'].map((label, i) =>
@@ -254,18 +217,17 @@
   window.createVoxelTitleScene = function createVoxelTitleScene(stage) {
     const group = new T.Group();
     group.name = 'Title observatory';
-    const fitWindow = hull(group, stage);
+    const fitWindow = hull(group);
     const planet = moon(group);
     const sign = new T.Group();
-    sign.name = 'Woven copper title';
+    sign.name = 'Copper title';
     group.add(sign);
     const mad = word(sign, stage, [167, 168, 169], 2.35);
     const physicist = word(sign, stage, [170, 183, 184, 185, 186, 200, 186, 185, 187], 2.48);
-    const arms = dimensionMark(sign, stage);
     const version = stage.text(group, 'v' + window.gameVersion, 0, 0, 0, {
       color: '#c5d6cd',
       depth: 0.55,
-      small: true
+      small: true, overSky: true
     });
     const wide = menu(group, stage, false),
       tall = menu(group, stage, true);
@@ -283,12 +245,8 @@
         const physicistY = frame.draws?.find((draw) => draw.op === 'spr' && draw.args[0] === 170)?.args[2] ?? 52;
         sign.position.set(121, -(portrait ? 46 - extra * 0.28 : 46), 0);
         sign.scale.setScalar(portrait ? 1.1 : 1);
-        mad.position.y = 20 - (madY - 28);
-        physicist.position.y = -18 - (physicistY - 52);
-        for (const arm of arms) {
-          arm.position.y = -0.5 * (madY - 28 + physicistY - 52);
-          arm.update(frame.tick);
-        }
+        mad.position.y = 40 - madY;
+        physicist.position.y = 40 - physicistY;
         const versionY = portrait ? 100 + extra : 108;
         // Reserve a line below the two tall keys when a portrait window is nearly square.
         const menuTop = portrait ? Math.min(87 + extra * 0.03, versionY - 79) : 88.5;

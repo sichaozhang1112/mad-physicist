@@ -36,14 +36,6 @@
     }
     return result;
   }
-  // Keep the lava the player previously selected, including in offline file sessions.
-  let lavaStyle = 'crust';
-  try {
-    const saved = JSON.parse(localStorage.getItem('mad-physicist.art-styles'));
-    if (['crust', 'ribbons', 'embers'].includes(saved?.lava)) lavaStyle = saved.lava;
-  } catch {
-    // Browsers may disable local storage for local files.
-  }
   const speakers = [
     'Truth lost',
     'S.H.I.F.T.',
@@ -121,6 +113,7 @@
     fatal = false;
   let accumulator = 0,
     lastTime = 0,
+    creditsOpenedAt = 0,
     locationUntil = 0,
     hintUntil = 0;
   let priorLevel = -1,
@@ -219,7 +212,9 @@
   function drawFrame() {
     const screen = presentationScreen();
     if (screen) {
-      const display = panel === 'credits' ? { tick: Math.floor(performance.now() * .06) } : frame;
+      const display = panel === 'credits'
+        ? { tick: frame.tick + Math.floor((performance.now() - creditsOpenedAt) * 0.06) }
+        : frame;
       const prompt = $('storyContinue').hidden ? null : $('storyContinue').getBoundingClientRect();
       const bounds = renderer.drawPresentation(screen, display, prompt);
       if (bounds && bounds !== titleBounds) {
@@ -245,7 +240,7 @@
     $('titleChoices').hidden = native !== 'title' || frame.scene !== 'menu' || !!panel;
     $('creditsReturn').hidden = native !== 'credits';
     const story = frame.dialog;
-    const canContinue = story?.id === 1 || ((story?.id === 7 || story?.id === 8) && story.elapsed >= story.duration);
+    const canContinue = story?.id === 1 || (story?.id === 8 && story.elapsed >= story.duration);
     $('storyContinue').hidden = native !== 'dialog' || !!panel || !canContinue;
     $('statusBar').hidden = !inRoom;
     $('autoStatus').hidden = !autoPlayer || !!panel || story?.id === 1;
@@ -394,6 +389,7 @@
     $('location').classList.remove('show');
     modal.hidden = name === 'credits';
     if (name === 'credits') {
+      creditsOpenedAt = performance.now();
       $('creditsReturn').focus({ preventScroll: true });
       needsDraw = true;
       return;
@@ -569,7 +565,7 @@
     playSounds(frame);
     const dialog = frame.dialog?.id;
     if (wasCredits !== (frame.scene === 'credits') ||
-        (dialog !== previousDialog && (dialog === 1 || dialog === 7 || dialog === 8))) {
+        (dialog !== previousDialog && (previousDialog === 7 || dialog === 1 || dialog === 7 || dialog === 8))) {
       if (dialog === 8) autoPlayer = null;
       resetInput();
     }
@@ -881,7 +877,6 @@
   try {
     const fireStyle = new URLSearchParams(window.location.search).get('fire') || undefined;
     renderer = window.createVoxelRenderer(canvas, { fireStyle });
-    renderer.setLavaStyle(lavaStyle);
     beginGame();
     requestAnimationFrame(tick);
   } catch (error) {

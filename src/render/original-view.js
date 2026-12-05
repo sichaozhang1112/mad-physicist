@@ -32,6 +32,42 @@
     return id;
   }
 
+  // Sample the voxel game's ember vents at the centers of the cartridge pixels.
+  const fract = (n) => n - Math.floor(n);
+  function smoothstep(lo, hi, value) {
+    const v = Math.min(1, Math.max(0, (value - lo) / (hi - lo)));
+    return v * v * (3 - 2 * v);
+  }
+  function lavaHash(x, y, second = false) {
+    const a = fract(x * .1031), b = fract(y * .1030), c = fract(x * .0973);
+    const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33);
+    return second ? fract((a + c + 2 * d) * (b + d)) : fract((a + b + 2 * d) * (c + d));
+  }
+  function lavaNoise(x, y) {
+    const i = Math.floor(x), j = Math.floor(y);
+    const u = smoothstep(0, 1, fract(x)), v = smoothstep(0, 1, fract(y));
+    const a = (1 - u) * lavaHash(i, j) + u * lavaHash(i + 1, j);
+    const b = (1 - u) * lavaHash(i, j + 1) + u * lavaHash(i + 1, j + 1);
+    return (1 - v) * a + v * b;
+  }
+  function emberInk(x, y, time, bank) {
+    const u = (.92 * x - .39 * y) * .78, v = (.39 * x + .92 * y) * .78;
+    const i = Math.floor(u) + 7, j = Math.floor(v) + 19;
+    const seedX = lavaHash(i, j), seedY = lavaHash(i, j, true);
+    const dx = fract(u) - (.36 + .28 * seedX), dy = (fract(v) - (.36 + .28 * seedY)) * 1.08;
+    const age = fract(time * (.20 + .12 * seedX) + seedY), radius = .045 + .29 * age;
+    const distance = Math.hypot(dx, dy);
+    const dome = 1 - smoothstep(radius * .55, radius + .04, distance);
+    const rim = 1 - smoothstep(.026, .074, Math.abs(distance - radius));
+    const glint = 1 - smoothstep(.035, .13, Math.hypot(dx + .44 * radius, dy + .48 * radius));
+    const pulse = smoothstep(.02, .24, age) * (1 - smoothstep(.57, .95, age));
+    const bed = .26 + .31 * lavaNoise(x * 1.35 - .13 * time, y * 1.35 - .035 * time);
+    const heat = bed + pulse * (.23 * dome + .42 * rim + .32 * glint) - .24 * (1 - smoothstep(.035, .22, bank));
+    if (heat < .35) return 12;
+    if (heat < .62) return 4;
+    return heat < .86 ? 5 : 3;
+  }
+
   window.createOriginalView = function createOriginalView(canvas, checkpointPad, useGameFloorArt = false) {
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
@@ -102,11 +138,18 @@
     function drawFloor(id, x, y, sx, sy, scale, frame) {
       const connected = (dx, dy) => floorId(frame, window.foregroundMapIndex(frame.level, x + dx, y + dy)) === id;
       const left = connected(-1, 0), right = connected(1, 0), top = connected(0, -1), bottom = connected(0, 1);
-      tile(255, sx, sy, -1, scale, 0);
+      if (id !== 16) tile(255, sx, sy, -1, scale, 0);
+      const time = Math.floor(frame.tick / 5) / 12;
+      const atlasX = ((x % WIDTH) + WIDTH) % WIDTH, atlasY = ((y % HEIGHT) + HEIGHT) % HEIGHT;
       for (let py = 0; py < TILE; py++) {
         for (let px = 0; px < TILE; px++) {
           const side = Math.min(left ? TILE : px, right ? TILE : 7 - px);
           const end = Math.min(top ? TILE : py, bottom ? TILE : 7 - py);
+          if (id === 16) {
+            const ink = emberInk(atlasX + (px + .5) / TILE, atlasY + (py + .5) / TILE, time, (Math.min(side, end) + .5) / TILE);
+            rect(sx + px * scale, sy + py * scale, scale, scale, ink);
+            continue;
+          }
           if (Math.min(side, end) === 0 || side + end <= 2) continue;
           const gx = x * TILE + px, gy = y * TILE + py;
           let ink;
@@ -151,7 +194,7 @@
           const x = index % WIDTH, id = frame.map.tiles[index];
           if (useRemap && useGameFloorArt) {
             const material = floorId(frame, index);
-            if (material === 80 || material === 238) {
+            if (material === 16 || material === 80 || material === 238) {
               drawFloor(material, mx + col, my + row, sx + col * size, sy + row * size, scale, frame);
               continue;
             }

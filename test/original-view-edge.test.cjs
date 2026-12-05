@@ -95,5 +95,6 @@ test('the playable top-down view joins butter patches and animates every painted
   assert.notEqual(sample(82, 30, 255), sample(82, 29, 255), 'the cluster changes pose after 30 ticks');
   assert.notEqual(sample(82, 30, 255), sample(82, 30, 255, false), 'old static tile art must not leak into the playable view');
   assert.notEqual(sample(238, 0, 238), sample(238, 0, 255), 'adjoining butter removes the bordering rim');
-  for (const id of [16, 17, 164, 166, 180, 182]) assert.equal(sample(id, 30, 255), sample(id, 30, 255, false));
+  assert.notEqual(sample(16, 30, 255), sample(16, 30, 255, false), 'the playable lava uses bubbles when switching to top-down');
+  for (const id of [17, 164, 166, 180, 182]) assert.equal(sample(id, 30, 255), sample(id, 30, 255, false));
 });
