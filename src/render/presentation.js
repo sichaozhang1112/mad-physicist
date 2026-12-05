@@ -91,7 +91,7 @@
     return mesh;
   }
 
-  window.createVoxelPresentation = function createVoxelPresentation(splats, pixelLook, stationWall) {
+  window.createVoxelPresentation = function createVoxelPresentation(splats, pixelLook, stationWall, makeStoryTendrils) {
     const scene = new T.Scene(),
       camera = new T.OrthographicCamera(-120, 120, 68, -68, 1, 600);
     scene.background = new T.Color('#100c1c');
@@ -160,7 +160,7 @@
         set.add(title.group);
       }
       if (screen !== 'title' && !story) {
-        story = window.createVoxelStoryScene(stage);
+        story = window.createVoxelStoryScene(stage, makeStoryTendrils);
         set.add(story.group);
       }
       if (title) title.group.visible = screen === 'title';

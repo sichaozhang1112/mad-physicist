@@ -41,7 +41,7 @@ Heat ignites connected butter tiles. Floor fire and fire gates use clusters of t
 
 Characters and items are sculpted from their original sprites and sampled as colored points with surface normals. WebGL renders the points with Gaussian weights, lighting and depth, then resolves the image to a limited palette. Terrain meshes use cartridge textures. The world and HUD share a pixel grid and are scaled with nearest-neighbor sampling. [Rendering reference](https://github.com/siliconjungle/shapeshift-labs-ink-studio)
 
-[Compare three tendril designs for the letter and credits](https://sichaozhang1112.github.io/mad-physicist/previews/tendrils/) · [Title, letter and credits in motion](previews/title-and-tendrils.webp) · [Title screen](previews/title.png) · [Opening letter and credits](previews/opening-and-credits.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
+[Try three tendril placements with three different motions on the invitation and credits](https://sichaozhang1112.github.io/mad-physicist/previews/tendrils/) · [Title, letter and credits in motion](previews/title-and-tendrils.webp) · [Title screen](previews/title.png) · [Opening letter and credits](previews/opening-and-credits.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
 
 ## Repository layout
 

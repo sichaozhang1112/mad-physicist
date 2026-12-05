@@ -6,88 +6,75 @@
     <meta name="theme-color" content="#100c1c">
     <title>Tendril studies · Mad Physicist</title>
     <link rel="icon" href="../../assets/icon.svg">
-    <link rel="stylesheet" href="review.css">
+    <link rel="stylesheet" href="review.css?v=placement-motion">
     <script defer src="../../src/ui/bitmap-font.js"></script>
   </head>
   <body data-pixel>
     <main>
       <header>
-        <a class="game-link" href="../../index.html"><img src="../../assets/icon.svg" alt="" width="28" height="28">Mad Physicist</a>
+        <a class="game-link" href="../../index.html"><img src="../../assets/icon.svg" alt="" width="26" height="26">Mad Physicist</a>
         <h1>Tendril studies</h1>
-        <p>Pick one style for each scene, then copy your choices to chat.</p>
+        <p>Choose a placement and a motion for each scene.</p>
       </header>
       <form id="studies">
-        <fieldset id="letter"><legend>Letter</legend><div class="cards"></div></fieldset>
-        <fieldset id="credits"><legend>Credits</legend><div class="cards"></div></fieldset>
+        <div class="worktop">
+          <section class="viewer" aria-label="Live preview">
+            <fieldset class="scenes">
+              <legend class="sr-only">Scene</legend>
+              <label><input type="radio" name="scene" value="sealed" checked><span>Envelope</span></label>
+              <label><input type="radio" name="scene" value="open"><span>Open letter</span></label>
+              <label><input type="radio" name="scene" value="credits"><span>Credits</span></label>
+            </fieldset>
+            <div class="screen">
+              <canvas id="preview" width="640" height="400" role="img" aria-label="Animated tendrils on the sealed letter"></canvas>
+              <p id="previewError" role="alert" hidden>The live preview needs WebGL. Enable graphics acceleration and reload.</p>
+            </div>
+            <div class="playback">
+              <a href="placement-motion.webp">Side-by-side animation</a>
+              <button type="button" id="pause" aria-controls="preview">Pause</button>
+              <button type="button" id="replay" aria-controls="preview">Replay</button>
+            </div>
+          </section>
+          <div class="settings">
+            <fieldset>
+              <legend>Placement</legend>
+              <div class="options">
+                <label><input type="radio" name="placement" value="corners" checked><span><b>A</b> Corners</span></label>
+                <label><input type="radio" name="placement" value="edge"><span><b>B</b> Edge</span></label>
+                <label><input type="radio" name="placement" value="behind"><span><b>C</b> Behind</span></label>
+              </div>
+              <p class="description" id="placementNote"></p>
+            </fieldset>
+            <fieldset>
+              <legend>Motion</legend>
+              <div class="options">
+                <label><input type="radio" name="motion" value="tip" checked><span><b>1</b> Tip curl</span></label>
+                <label><input type="radio" name="motion" value="wave"><span><b>2</b> Traveling wave</span></label>
+                <label><input type="radio" name="motion" value="grip"><span><b>3</b> Grip &amp; release</span></label>
+              </div>
+              <p class="description" id="motionNote"></p>
+            </fieldset>
+          </div>
+        </div>
         <footer>
-          <output id="selection" aria-live="polite">Letter — · Credits —</output>
-          <button type="button" id="copy" disabled>Copy choices</button>
+          <output id="selection" aria-live="polite">Letter A1 · Credits A1</output>
+          <button type="button" id="copy">Copy choices</button>
         </footer>
       </form>
     </main>
-    <script>
-      const styles = [
-        { key: 'A', name: 'Ink', id: 'ink', letter: 'Indigo strokes loop along the envelope folds.', credits: 'Indigo flourishes curl over the upper and lower rails.' },
-        { key: 'B', name: 'Ribbon', id: 'ribbon', letter: 'A gold ribbon crosses the envelope and ties at the wax seal.', credits: 'A folded gold ribbon binds opposite corners of the plaque.' },
-        { key: 'C', name: 'Ivy', id: 'ivy', letter: 'Green vines with paired leaves run across the envelope.', credits: 'Leafy green vines climb the edges of the plaque.' }
-      ];
-      const params = new URLSearchParams(location.search);
-      const form = document.querySelector('#studies');
-      for (const section of form.querySelectorAll('fieldset')) {
-        for (const style of styles) {
-          const { key, name, id } = style;
-          const asset = section.id + '-' + id + '.webp';
-          const scene = section.querySelector('legend').textContent;
-          const card = document.createElement('div');
-          card.className = 'card ' + id;
-          card.innerHTML = `
-            <label>
-              <input type="radio" name="${section.id}" value="${key}" aria-label="${key} ${name}" aria-describedby="${section.id}-${id}">
-              <img class="art" id="${section.id}-${id}" src="${asset}" width="960" height="540" alt="${style[section.id]}">
-              <span class="caption"><b>${key}</b>${name}<span class="mark" aria-hidden="true"></span></span>
-            </label>
-            <a class="expand" href="${asset}" target="_blank" rel="noopener"
-               aria-label="View full-size ${name} ${scene.toLowerCase()} animation" title="View full size">↗</a>`;
-          card.querySelector('input').checked = params.get(section.id) === key;
-          section.querySelector('.cards').append(card);
-        }
-      }
-      const output = form.querySelector('output');
-      const copy = form.querySelector('button');
-      function selection() {
-        const { letter, credits } = form.elements;
-        return 'Letter ' + (letter.value || '—') + ' · Credits ' + (credits.value || '—');
-      }
-      function update() {
-        const { letter, credits } = form.elements;
-        output.textContent = selection();
-        copy.disabled = !letter.value || !credits.value;
-        copy.textContent = 'Copy choices';
-      }
-      update();
-      form.addEventListener('change', () => {
-        update();
-        if (location.protocol === 'file:') return;
-        const url = new URL(location.href);
-        for (const [scene, choice] of new FormData(form)) url.searchParams.set(scene, choice);
-        history.replaceState(null, '', url);
-      });
-      copy.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(selection());
-          output.textContent = selection();
-          copy.textContent = 'Copied';
-        } catch {
-          // A selectable native field also works when clipboard permissions are unavailable.
-          const field = document.createElement('textarea');
-          field.value = selection();
-          field.readOnly = true;
-          field.setAttribute('aria-label', 'Your choices');
-          output.replaceChildren(field);
-          field.focus();
-          field.select();
-        }
-      });
-    </script>
+    <script src="../../vendor/three.min.js"></script>
+    <script src="../../vendor/fengari.js"></script>
+    <script src="../../src/game/cartridge.js"></script>
+    <script src="../../src/game/runtime.js"></script>
+    <script src="../../src/render/voxel-art.js"></script>
+    <script src="../../src/render/pixel-look.js"></script>
+    <script src="../../src/render/renderer.js?v=placement-motion"></script>
+    <script src="../../src/render/original-view.js"></script>
+    <script src="../../src/render/tentacles.js?v=placement-motion"></script>
+    <script src="../../src/render/presentation.js?v=placement-motion"></script>
+    <script src="../../src/render/story-scene.js"></script>
+    <script src="placements.js"></script>
+    <script src="study-renderer.js"></script>
+    <script src="study-controls.js"></script>
   </body>
 </html>

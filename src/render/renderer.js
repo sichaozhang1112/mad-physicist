@@ -1161,7 +1161,7 @@
     return tex;
   }
 
-  window.createVoxelRenderer = function createVoxelRenderer(canvas, { fireStyle = 'cluster' } = {}) {
+  window.createVoxelRenderer = function createVoxelRenderer(canvas, { fireStyle = 'cluster', makeStoryTendrils } = {}) {
     const renderer = new T.WebGLRenderer({
       canvas,
       alpha: false,
@@ -2148,7 +2148,7 @@
           for (const c of occupied) wall.add(buildChunk(map, 1, c % stride, Math.floor(c / stride), material));
           return wall;
         };
-        presentation = window.createVoxelPresentation(splats, pixelLook, stationWall);
+        presentation = window.createVoxelPresentation(splats, pixelLook, stationWall, makeStoryTendrils);
       }
       return presentation.draw(renderer, canvas, screen, frame, promptRect);
     }

@@ -16,12 +16,16 @@
       tipRadius = radius * 0.13,
       amplitude = radius * 0.8,
       phase = 0,
+      motion,
       finish = 'suckers',
       color = '#854351',
       belly = '#bc625f',
       highlight = '#eeb28a',
       name = 'Tentacle'
     } = options || {};
+    if (motion !== undefined && !['tip', 'wave', 'grip'].includes(motion)) {
+      throw new Error('Unknown tendril motion: ' + motion);
+    }
     const suckers = finish === 'suckers', ribbon = finish === 'ribbon';
     const thickness = ribbon ? 0.24 : 1;
     const curve = new T.CatmullRomCurve3(points.map(([x, y, z = 0]) => new T.Vector3(x, -y, z)));
@@ -146,10 +150,62 @@
     mesh.name = name;
     parent.add(mesh);
 
-    let previousTick;
-    mesh.update = (tick) => {
-      if (tick === previousTick) return;
-      previousTick = tick;
+    function ease(value) {
+      const x = Math.max(0, Math.min(1, value));
+      return x * x * (3 - 2 * x);
+    }
+
+    function poseStudy(tick) {
+      // All three gestures start at rest and repeat every four seconds at 60 Hz.
+      // A second arm can begin up to 24 ticks later while sharing the same loop boundary.
+      const cycle = ((tick % 240) + 240) % 240 / 240;
+      const delay = 0.05 * (1 - Math.cos(phase));
+      const time = Math.max(0, (cycle - delay) / (1 - delay));
+      if (motion === 'tip') {
+        // Rotate the last third, segment by segment, so the tip curls without stretching.
+        const curl = Math.min(1.55, 11 * amplitude / length) * Math.sin(tau * time);
+        centers[0].copy(rest[0]);
+        for (let i = 1; i <= lengthSteps; i++) {
+          const turn = curl * ease((i / lengthSteps - 0.65) / 0.35);
+          if (!turn) {
+            centers[i].copy(rest[i]);
+            continue;
+          }
+          tangent.subVectors(rest[i], rest[i - 1]);
+          const cos = Math.cos(turn), sin = Math.sin(turn);
+          const x = tangent.x * cos - tangent.y * sin;
+          const y = tangent.x * sin + tangent.y * cos;
+          centers[i].copy(centers[i - 1]).add(tangent.set(x, y, tangent.z));
+        }
+        return;
+      }
+
+      // Reach, close, hold perfectly still, then relax. Both loads are zero at rest.
+      const close = ease((time - 0.27) / 0.17);
+      const reach = ease((time - 0.05) / 0.22) - close;
+      const grip = close - ease((time - 0.65) / 0.26);
+      for (let i = 0; i <= lengthSteps; i++) {
+        const t = i / lengthSteps;
+        const anchor = ease((t - 0.06) / 0.19);
+        const center = centers[i].copy(rest[i]);
+        if (motion === 'wave') {
+          // A single localized bend runs down the spine. Each patch settles after it passes.
+          const pass = (time - 0.55 * t) / 0.4;
+          if (pass <= 0 || pass >= 1) continue;
+          const lift = amplitude * anchor * Math.sin(Math.PI * pass) ** 2;
+          center.addScaledVector(rings[i].side, 2.3 * lift * Math.sin(tau * pass));
+          center.addScaledVector(rings[i].face, 0.48 * lift);
+        } else {
+          tangent.crossVectors(rings[i].side, rings[i].face);
+          center.addScaledVector(tangent, amplitude * anchor * t * (1.35 * reach - 1.65 * grip));
+          const bend = (0.7 * reach - grip) * Math.sin(1.5 * Math.PI * t);
+          center.addScaledVector(rings[i].side, amplitude * anchor * bend);
+          center.addScaledVector(rings[i].face, amplitude * anchor * (0.45 * reach - 0.25 * grip));
+        }
+      }
+    }
+
+    function poseAmbient(tick) {
       const clock = tick * (suckers ? 0.052 : 0.033);
       for (let i = 0; i <= lengthSteps; i++) {
         const t = i / lengthSteps;
@@ -164,6 +220,14 @@
           )
           .addScaledVector(rings[i].face, reach * 0.49 * Math.sin(0.84 * wave + 1.2));
       }
+    }
+
+    const pose = motion ? poseStudy : poseAmbient;
+    let previousTick;
+    mesh.update = (tick) => {
+      if (tick === previousTick) return;
+      previousTick = tick;
+      pose(tick);
       for (let i = 0; i <= lengthSteps; i++) {
         tangent.subVectors(centers[Math.min(i + 1, lengthSteps)], centers[Math.max(0, i - 1)]).normalize();
         crossSection(tangent, side, face);
