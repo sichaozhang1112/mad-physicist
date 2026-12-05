@@ -277,6 +277,36 @@
       });
       return arms;
     }
+    // Render each layer alone as well as together. At a crossing the pixel must
+    // actually take the top layer's color; overlapping bounding boxes aren't enough.
+    function checkWrap(screen, state, arms, surface, minimumContact = 0) {
+      function capture(hidden) {
+        omit = hidden;
+        return new Uint32Array(screenPixels(screen, state).buffer);
+      }
+      const together = capture([]);
+      const prop = capture(arms);
+      const skin = capture(surface);
+      const background = capture([...surface, ...arms]);
+      omit = [];
+      let over = 0, under = 0, visible = 0;
+      for (let i = 0; i < together.length; i++) {
+        if (together[i] !== prop[i]) visible++;
+        if (skin[i] === background[i] || prop[i] === background[i] || skin[i] === prop[i]) continue;
+        if (together[i] === skin[i]) over++;
+        if (together[i] === prop[i]) under++;
+      }
+      check(over > 8 && under > 8 && over >= visible * minimumContact,
+        screen + ' tendrils must pass behind the prop and lie against its visible face (' +
+        over + ' front, ' + under + ' behind, ' + visible + ' visible pixels)');
+    }
+    function propSurfaces() {
+      const surfaces = [];
+      presentation.traverseVisible((o) => {
+        if (o.isMesh && o.name !== 'Distant stars') surfaces.push(o);
+      });
+      return surfaces;
+    }
     const story = createGameRuntime();
     const title = story.frame();
     story.frame([false, true]);
@@ -284,12 +314,32 @@
     check(changed(screenPixels('title', title), screenPixels('title', selected)) > 5,
       'Changing the selected menu row must change the displayed voxels');
     const cover = screenPixels('title', title);
+    const frameWall = presentation.getObjectByName('Classroom bulkhead');
+    check(frameWall?.children.some((mesh) => mesh.material.map === floor.children[0].material.map),
+      'The observatory window must use the same cartridge tile atlas as the playable rooms');
     const version = presentation.getObjectByName('v' + window.gameVersion);
     check(version, 'The title must use the release version');
     omit = [version];
     check(changed(cover, screenPixels('title', title)) > 10, 'The release number must be legible on the cover');
     omit = [];
-    checkTendrils('title', title, 2);
+    const titleArms = checkTendrils('title', title, 2);
+    const casts = presentation.getObjectsByProperty('name', 'Cast title letters');
+    const letters = casts.flatMap((cast) => cast.parent.children.filter((o) => o.isMesh || (o.isPoints && !o.update)));
+    for (const arm of titleArms) checkWrap('title', title, [arm], letters);
+    // Each row follows the corresponding native logo sprite, including its offset in time.
+    const nativeTitle = createGameRuntime();
+    let offsets;
+    for (let i = 1; i <= 121; i++) {
+      const sample = nativeTitle.frame();
+      if ((i - 1) % 30) continue;
+      screenPixels('title', sample, sample.tick);
+      const positions = casts.map((cast) => cast.getWorldPosition(new THREE.Vector3()).y).sort((a, b) => b - a);
+      const rows = [167, 170].map((id) => sample.draws.find((d) => d.op === 'spr' && d.args[0] === id).args[2]);
+      const aligned = positions.map((y, j) => y + rows[j]);
+      offsets ??= aligned;
+      check(aligned.length === 2 && aligned.every((y, j) => Math.abs(y - offsets[j]) < 0.01),
+        'The upright title rows must bob in phase with the original cartridge sprites');
+    }
     story.frame([false, false, false, false, true]);
     const credits = story.frame();
     check(credits.nativeScreen === 'credits', 'Missing native credits');
@@ -301,11 +351,14 @@
     creditName.visible = true;
     check(changed(credited, withoutName) > 10, 'The credited name must be visible in the rendered plaque');
     check(presentation.getObjectByName('press any key to return'), 'The credits must advertise any-key return');
-    checkTendrils('credits', credits, 2);
+    const plaqueArms = checkTendrils('credits', credits, 2);
+    checkWrap('credits', credits, plaqueArms, propSurfaces(), 0.5);
     story.frame([false, false, false, false, true]);
     story.frame();
     story.frame([true, false, false, false, true]);
-    story.frame();
+    const sealed = story.frame();
+    const sealArms = checkTendrils('intro', sealed, 2);
+    checkWrap('intro', sealed, sealArms, propSurfaces(), 0.5);
     story.frame([], undefined, true);
     const early = story.frame();
     let complete = early;
@@ -314,7 +367,8 @@
       'The original letter should type on one page');
     check(changed(screenPixels('intro', early), screenPixels('intro', complete)) > 30,
       'The voxel letter must reveal its text as the cartridge types');
-    checkTendrils('intro', complete, 2);
+    const openArms = checkTendrils('intro', complete, 2);
+    checkWrap('intro', complete, openArms, propSurfaces(), 0.5);
     for (const [screen, trigger] of [
       ['defeat', 'pl.maxHp=200; pl:hpUp(300)'],
       ['victory', 'Trinity:death()']

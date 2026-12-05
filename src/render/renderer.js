@@ -2129,7 +2129,27 @@
 
     let presentation;
     function drawPresentation(screen, frame, promptRect) {
-      presentation ??= window.createVoxelPresentation(splats, pixelLook);
+      if (!presentation) {
+        // The observatory uses the same tile stamps, extruded sides and nearest-filtered atlas
+        // as a room. Its metalwork is outside the playable map's clipping planes.
+        const material = new T.MeshLambertMaterial({ map: atlas.texture, vertexColors: true });
+        const stationWall = (width, height, tile) => {
+          const wall = new T.Group();
+          const map = { x: 0, y: 0, tiles: new Uint8Array(cart.map.length) };
+          const occupied = new Set(), stride = Math.ceil(width / 8);
+          for (let z = 0; z < height; z++) {
+            for (let x = 0; x < width; x++) {
+              const id = tile(x, z, width, height);
+              if (!id) continue;
+              map.tiles[z * mapWidth + x] = id;
+              occupied.add((z >> 3) * stride + (x >> 3));
+            }
+          }
+          for (const c of occupied) wall.add(buildChunk(map, 1, c % stride, Math.floor(c / stride), material));
+          return wall;
+        };
+        presentation = window.createVoxelPresentation(splats, pixelLook, stationWall);
+      }
       return presentation.draw(renderer, canvas, screen, frame, promptRect);
     }
     return { draw, drawPresentation, setLavaStyle, orbit, groundPoint, walkDirection };

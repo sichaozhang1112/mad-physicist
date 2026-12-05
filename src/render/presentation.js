@@ -91,7 +91,7 @@
     return mesh;
   }
 
-  window.createVoxelPresentation = function createVoxelPresentation(splats, pixelLook) {
+  window.createVoxelPresentation = function createVoxelPresentation(splats, pixelLook, stationWall) {
     const scene = new T.Scene(),
       camera = new T.OrthographicCamera(-120, 120, 68, -68, 1, 600);
     scene.background = new T.Color('#100c1c');
@@ -112,6 +112,7 @@
         return mesh;
       },
       text: (...args) => lettering(cube, material, ...args),
+      stationWall,
       splats,
       tentacle: (parent, points, options) => window.createVoxelTentacle(parent, points, options, splats),
       sculpt(parent, id, w, h, keyColor, shape, x, y, z, scale, angle = 0) {
@@ -170,7 +171,7 @@
       const fit = Math.min(w / width, h / height);
       const rect = promptRect?.width ? canvas.getBoundingClientRect() : null;
       const promptTop = rect ? height / 2 + (promptRect.top - rect.top - h / 2) / fit : Infinity;
-      current.update(frame, screen, w < h, h / fit, promptTop);
+      current.update(frame, screen, w < h, h / fit, promptTop, w / fit);
       scene.name = 'voxel-' + screen;
       // Use the deck's art grid, keeping each letter stroke readable on smaller screens.
       const minDensity = screen === 'title' ? 1 : 2;

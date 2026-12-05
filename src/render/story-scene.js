@@ -34,74 +34,85 @@
     letter.add(paperHinge, envelope);
     const { box, text } = stage;
 
-    // The broad roots disappear underneath each prop. Only the hooked tips cross its outline.
-    function borderArms(parent, x, y, w, h) {
-      const right = x + w,
-        bottom = y + h;
-      const paths = [
-        [
-          [x + w * 0.36, y + 5, -7],
-          [x + w * 0.23, y - 2, -5],
-          [x + w * 0.14, y - 7, 0],
-          [x + w * 0.07, y - 4, 1],
-          [x + 4, y - 12, 3],
-          [x + 10, y - 16, 3]
-        ],
-        [
-          [right - 10, y + 9, -8],
-          [right + 2, y + 6, -4],
-          [right + 7, y + 13, 0],
-          [right + 5, y + 22, 2],
-          [right + 13, y + 27, 2],
-          [right + 16, y + 20, 1]
-        ],
-        [
-          [x + 8, y + h * 0.43, -7],
-          [x - 3, y + h * 0.41, -3],
-          [x - 11, y + h * 0.49, 1],
-          [x - 6, y + h * 0.6, 2],
-          [x - 9, y + h * 0.7, 1],
-          [x - 16, y + h * 0.68, 3]
-        ],
-        [
-          [right - 8, bottom - 17, -7],
-          [right + 2, bottom - 15, -3],
-          [right + 9, bottom - 7, 0],
-          [right + 6, bottom + 4, 2],
-          [right - 7, bottom + 7, 2],
-          [right - 13, bottom + 3, 3]
-        ],
-        [
-          [x + w * 0.28, bottom - 6, -6],
-          [x + w * 0.23, bottom + 2, -3],
-          [x + w * 0.17, bottom + 8, 0],
-          [x + w * 0.09, bottom + 5, 2],
-          [x + 5, bottom + 11, 0]
-        ]
-      ];
-      return paths.map((path, i) =>
-        stage.tentacle(parent, path, {
-          radius: i === 2 ? 2.65 : 2.25,
-          tipRadius: 0.38,
-          amplitude: 1.95 + 0.18 * i,
-          phase: i * 1.71,
-          color: '#8c4852',
-          belly: '#563546',
-          highlight: '#bb786e',
-          name: 'Coiled border tendril'
-        })
-      );
+    function tendril(parent, name, radius, phase, path) {
+      return stage.tentacle(parent, path, {
+        name, radius, phase, tipRadius: 0.38, amplitude: 1.18,
+        color: '#814052', belly: '#ad6266', highlight: '#e6a386'
+      });
     }
-    const sealedArms = borderArms(mail, 47, 17, 143, 66);
-    const openArms = borderArms(stock, 21, 14, 192, 91);
-    // The lower coils stay hooked around the sleeve while the page lifts away.
-    const [lowerRight, lowerLeft] = openArms.slice(3);
-    envelope.add(lowerRight, lowerLeft);
-    lowerRight.position.set(9, -12, 0);
-    lowerLeft.position.set(-5, -12, 0);
+
+    // The wax presses the roots into the V-fold. The far ends loop over the paper edges.
+    const sealedArms = [
+      tendril(mail, 'Left wax cord', 3.15, 0.4, [
+        [118, 49, 5], [109, 47, 7.2], [99, 44, 7.5], [91, 37, 7.2], [81, 33, 7],
+        [70, 30, 5.6], [62, 23, 6.8], [52, 19, 6.8], [47, 15, 3.2], [49, 12, 0],
+        [57, 14, -3], [63, 14, -2], [67, 13, 1], [70, 15, 5.8], [75, 18, 6.5], [80, 17, 6.3]
+      ]),
+      tendril(mail, 'Right wax cord', 2.85, 2.2, [
+        [120, 48, 5], [127, 46, 7.1], [138, 40, 7.2], [151, 35, 6.9], [163, 26, 6.9],
+        [175, 24, 6.6], [185, 19, 5.8], [190, 20, 2.4], [191, 27, -1.5], [188, 33, -3],
+        [191, 40, -0.5], [191, 46, 2.5], [186, 50, 4.9], [181, 48, 4.6], [182, 43, 4.4]
+      ]),
+      tendril(mail, 'Cord through the lower fold', 2.6, 4.8, [
+        [117, 51, 5.6], [112, 55, 5.4], [102, 55, 5.5], [90, 61, 5.2], [79, 64, 5.1],
+        [68, 71, 5.3], [57, 74, 5.1], [49, 80, 4.5], [45, 83, 1], [46, 75, -1.8],
+        [45, 70, -1], [46, 66, 2], [50, 64, 4.4], [55, 66, 4.5], [54, 69, 4.3]
+      ])
+    ];
+
+    // Two ends stay in the broken seal on the sleeve. The other two lift with the sheet.
+    const openArms = [
+      tendril(envelope, 'Cord in the sleeve seam', 3.15, 0.4, [
+        [186, 103, 7.2], [178, 103, 10.6], [164, 99, 11], [148, 99, 10.9], [132, 103, 10.7],
+        [117, 104, 10.7], [98, 98, 11], [79, 95, 11], [59, 91, 10.9], [42, 88, 11],
+        [26, 84, 10.9], [17, 84, 10.7], [12, 88, 7], [11.6, 96, 2], [12.8, 102, 2],
+        [13.2, 107, 6], [18, 110, 10.5], [25, 109, 11], [27, 106, 10.8]
+      ]),
+      tendril(envelope, 'Cord around the sleeve edge', 2.65, 2.2, [
+        [188, 103, 7.2], [195, 102, 10.7], [200, 95, 11], [208, 89, 11], [217, 85, 10.8],
+        [222, 83, 8.2], [225, 79, 4], [223, 71, -1.1], [223, 66, -1], [225, 62, 1.6],
+        [224, 58, 3.1], [221, 56, 3]
+      ]),
+      tendril(stock, 'Cord around the paper fold', 2.1, 3.5, [
+        [202, 17, 3.8], [207, 14, 6.2], [213, 16, 8.3], [215, 13, 5.7], [214, 10, 2.4],
+        [207, 8, 2.9], [199, 10, 6.4], [190, 12, 8], [182, 13, 7.8], [176, 10, 7.3],
+        [172, 8.6, 5], [168, 10.5, 3.6]
+      ]),
+      tendril(stock, 'Cord stitched through the page edge', 2.3, 5.1, [
+        [26, 80, 3.8], [21, 76, 5.8], [23, 68, 8], [24.5, 60, 8.2], [21, 54, 7.2],
+        [18.5, 49, 4.2], [18.1, 43, 3.4], [18.8, 36, 4.4], [20.3, 31, 7], [24, 28, 7.9],
+        [27, 29, 7.9], [27, 33, 7.8]
+      ])
+    ];
+
     const plaqueEdges = new THREE.Group();
     plaque.add(plaqueEdges);
-    const plaqueArms = borderArms(plaqueEdges, 5, 6, 227, 117);
+    // The tendrils bind the casting at its outer lip, dipping behind the steel between rivets.
+    const plaqueArms = [
+      tendril(plaqueEdges, 'Cord around the upper left rivet', 2.85, 0.3, [
+        [71, 8, -3], [65, 4, -1], [57, 5.6, 1.7], [48, 7.1, 3.4], [37, 7, 3.3],
+        [30, 4.5, 1.5], [23, 3.1, -1.2], [17, 4, -1], [10.5, 4.5, 0.3], [6, 8, 3],
+        [7.5, 13, 4.3], [11.8, 16.2, 4.6], [15, 13.9, 4.6], [14, 10.4, 4.7], [10.5, 10.5, 4.1]
+      ]),
+      tendril(plaqueEdges, 'Cord around the upper right rivet', 2.7, 1.9, [
+        [230, 60, -3], [233, 53, -1], [231.2, 47, 1.8], [228.6, 41, 3.8], [228.6, 34, 3.4],
+        [232, 29, 1.1], [234, 24, -1.3], [232, 18, -2.5], [232, 11, -1.2], [229.5, 7, 2.1],
+        [225, 7, 3.8], [219, 9.3, 4.6], [218.5, 13.5, 4.8], [222.2, 16, 4.6], [225, 13.5, 4.4]
+      ]),
+      tendril(plaqueEdges, 'Cord along the left rail', 3.1, 3.7, [
+        [9, 50, -4], [5, 56, -1.4], [5.5, 63, 2.2], [8.2, 69, 4.2], [8.5, 75, 4.1],
+        [5.8, 82, 2.8], [3.3, 88, -0.4], [5, 96, -2], [3.9, 102, -0.2], [7.4, 108.5, 3.6],
+        [12.5, 109.3, 4.8], [14.6, 113, 4.8], [12, 116, 4.7], [7.8, 116, 3.3],
+        [6.7, 119.3, 1.6], [10, 123.5, -0.4], [17, 124.5, -1.4], [24, 122.3, 1.6],
+        [30, 120.8, 3.1], [36, 122.1, 2]
+      ]),
+      tendril(plaqueEdges, 'Cord around the lower right rivet', 3, 5.2, [
+        [178, 121, -4], [185, 124, -1.5], [194, 122, 1.8], [202, 120.5, 3.2], [211, 121, 3.2],
+        [216, 123.6, 0.4], [224, 124, -1], [229, 121, 1], [229.6, 117, 3.4],
+        [224, 115.6, 4.7], [219.2, 115.2, 4.7], [219, 111.7, 4.8], [222.5, 109.9, 4.8],
+        [226, 111.2, 4.5]
+      ])
+    ];
     plaque.scale.setScalar(0.91);
     plaque.position.set(120 * (1 - 0.91), -68 * (1 - 0.91), 0);
     let ending;
@@ -184,6 +195,18 @@
         box(casting, x, y - 1, 4.7, 2, 2, 1, '#8b9991');
       }
     }
+    // A steel keeper bridges the cord. Its two feet sit on the casting either side.
+    for (const [x, y, angle] of [[47, 7.8, 0], [8, 73, Math.PI / 2], [201, 120.5, 0]]) {
+      const keeper = new THREE.Group();
+      casting.add(keeper);
+      keeper.position.set(x, -y, 0);
+      keeper.rotation.z = angle;
+      for (const end of [-3.8, 2.2]) {
+        box(keeper, -1.7, end, 6.5, 3.4, 1.6, 5.5, '#445866');
+        box(keeper, -1, end, 7, 2, 1.6, 1, '#a2b3ae');
+      }
+      box(keeper, -1.15, -3.1, 7.4, 2.3, 6.2, 1.4, '#718b93');
+    }
     // Preserve the cartridge's left-to-right columns and its role/name hierarchy.
     const widePositions = [
       [17, 37],
@@ -210,7 +233,7 @@
       });
       return byline;
     });
-    const footer = text(plaque, 'press any key to return', 132, 113, 4.6, {
+    const footer = text(plaque, 'press any key to return', 120, 111, 4.6, {
       small: true,
       color: '#a9c4be',
       depth: 0.8
@@ -242,8 +265,8 @@
       plaqueEdges.scale.y = height;
       plaqueEdges.position.y = casting.position.y;
       heading.position.y = portrait ? 21 : -14;
-      footer.position.set(portrait ? 93 : 132, portrait ? -150 : -113, 4.6);
-      footer.scale.setScalar(portrait ? 1.45 : 1);
+      footer.position.set(portrait ? 99 : 120, portrait ? -138 : -111, 4.6);
+      footer.scale.setScalar(portrait ? 1.28 : 1);
       cradle.position.set(portrait ? -126 : 0, portrait ? -57 : 0, 0);
       bylines.forEach((byline, i) => {
         const [x, y] = (portrait ? tallPositions : widePositions)[i];

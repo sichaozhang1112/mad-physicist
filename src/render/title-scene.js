@@ -24,87 +24,66 @@
     return mesh;
   }
 
-  function hull(group) {
-    const palette = window.MadCartridge.palette;
-    const ink = '#202a35',
-      iron = '#394e56',
-      steel = palette[11],
-      silver = palette[13];
-    // Stamp the station's inset wall plates and amber jamb caps into the window casting.
-    function tileRelief(box, id, x, y, z, w, h) {
-      const art = window.MadCartridge.pixels;
-      for (let row = 0; row < 8; row++) {
-        for (let col = 0; col < 8; ) {
-          const start = col++;
-          const shade = art[id * 64 + row * 8 + start];
-          while (col < 8 && art[id * 64 + row * 8 + col] === shade) col++;
-          if (shade === 1) continue;
-          const face = shade === 0 ? ink : palette[shade];
-          const relief = shade >= 13 ? 0.5 : 0;
-          box(x + (start * w) / 8, y + (row * h) / 8, z + relief, ((col - start) * w) / 8, h / 8, 1, face);
-        }
+  function hull(group, stage) {
+    let wall, columns, rows;
+    // Read the classroom's north window bay and its instrument bench directly from the map.
+    const cart = window.MadCartridge.map;
+    const windows = cart.slice(3 * 240 + 9, 3 * 240 + 16);
+    const instruments = cart.slice(4 * 240 + 9, 4 * 240 + 16);
+
+    function tile(x, z, w, h) {
+      const side = Math.min(x, w - 1 - x);
+      const end = Math.min(z, h - 1 - z);
+      const north = z < h / 2;
+      if (side === 0) return x === 0 ? 88 : 89;
+      if (end === 0) return north ? 79 : 78;
+      if (side + end <= 5) {
+        if (side === 2 && end === 2) return 148;
+        if (side + end === 5) return north ? (x === side ? 73 : 72) : (x === side ? 103 : 102);
+        if (side + end === 4) return 42;
+        return side === 1 ? 63 : 62;
       }
+      if (end === 1) {
+        const bay = (side - 4) % 9;
+        if (bay < 2) return bay === 0 ? 63 : 61;
+        return (north ? windows : instruments)[bay - 2];
+      }
+      if (side === 1) {
+        const bay = (end - 4) % 12;
+        if (bay === 0) return 148;
+        if (bay === 1 || bay === 11) return 83;
+        if (bay === 3 || bay === 7) return 107;
+        // The original keyed jamb pieces leave a slit between the rail and the pressure hull.
+        if (bay >= 4 && bay <= 6) return x === side ? 8 : 9;
+        return x === side ? 88 : 89;
+      }
+      return 0;
     }
-    const paired = (box, x, y, z, w, h, d, c) => {
-      box(x, y, z, w, h, d, c);
-      box(240 - x - w, y, z, w, h, d, c);
-    };
-    const crown = blocks(group, 'Window lintel', (box) => {
-      box(-4, -7, 1, 248, 14, 8, iron);
-      box(-4, 5, -2, 248, 4, 6, ink);
-      for (let i = 0; i < 4; i++)
-        paired(box, -3, 6 + i * 2, 2 - i * 0.8, 38 - i * 6, 2, 8, i < 2 ? steel : iron);
-      paired(box, 10, 3, 3, 19, 2, 2, ink);
-      for (let i = 0; i < 4; i++) paired(box, 11 + 4 * i, 3, 4, 2, 1, 1, '#d49b53');
-      for (const x of [55, 99, 141, 185]) {
-        box(x, -2, 2, 1, 8, 2, ink);
-        box(x + 1, -2, 2, 1, 8, 2, steel);
+
+    return (width, height) => {
+      const pitch = Math.max(9.5, width / 230, height / 126);
+      const w = Math.round(width / pitch) + 2, h = Math.round(height / pitch) + 2;
+      if (w !== columns || h !== rows) {
+        if (wall) {
+          wall.removeFromParent();
+          for (const chunk of wall.children) chunk.geometry.dispose();
+        }
+        wall = stage.stationWall(w, h, tile);
+        wall.name = 'Classroom bulkhead';
+        wall.rotation.x = Math.PI / 2;
+        group.add(wall);
+        columns = w;
+        rows = h;
       }
-      for (let i = 0; i < 5; i++) tileRelief(box, 60, 41 + i * 32, -0.5, 1.8, 30, 5.3);
-      box(41, 5, 2.3, 158, 1.2, 2, silver);
-    });
-    const sill = blocks(group, 'Window sill', (box) => {
-      box(-4, 121, -2, 248, 5, 8, ink);
-      box(-4, 125, 2, 248, 16, 9, steel);
-      box(0, 125, 3, 240, 1.5, 2, silver);
-      for (let i = 0; i < 4; i++)
-        paired(box, -3, 123 - i * 2, 3 - i * 0.8, 42 - i * 6, 2, 8, i < 2 ? silver : steel);
-      paired(box, 12, 128, 3, 22, 4, 2, iron);
-      for (let i = 0; i < 5; i++) paired(box, 14 + i * 4, 129, 4, 2, 2, ink);
-      paired(box, 38, 130, 2.5, 3, 2, 2, silver);
-      box(85, 127, 3, 70, 5, 2, iron);
-      box(89, 128, 4, 62, 1, 1, ink);
-      box(110, 128, 4.5, 20, 1, 1, '#657f88');
-      for (const x of [42, 67, 151, 176]) tileRelief(box, 61, x, 128, 3.6, 22, 6);
-    });
-    const columns = blocks(group, 'Window jambs', (box) => {
-      paired(box, -4, 0, 1, 11, 136, 11, iron);
-      paired(box, -1, 0, 2, 2, 136, 3, steel);
-      paired(box, 6, 0, -2, 2, 136, 7, ink);
-    });
-    const clamps = Array.from({ length: 5 }, () =>
-      blocks(group, 'Window latches', (box) => {
-        paired(box, -1, 0, 3, 8, 5, 4, ink);
-        paired(box, 0, 1, 4, 6, 2, 2, steel);
-        for (const x of [0.5, 234.5]) tileRelief(box, 148, x, -0.3, 4.4, 5, 5);
-      })
-    );
-    return (extension, tall) => {
-      // Only the two continuous jambs lengthen. Rivets, lights and castings retain their size.
-      crown.position.y = extension;
-      sill.position.y = -extension;
-      columns.scale.y = 1 + extension / 68;
-      columns.position.y = extension;
-      clamps.forEach((mesh, i) => {
-        mesh.visible = tall || i % 2 === 0;
-        mesh.position.y = -(26 - extension + (i * (78 + 2 * extension)) / 4);
-      });
+      const sx = width / (w - 1.4), sy = height / (h - 1.4);
+      wall.scale.set(sx, pitch * 0.62, sy);
+      wall.position.set(120 - width / 2 - 0.7 * sx, -68 + height / 2 + 0.7 * sy, -6);
     };
   }
 
   function word(group, stage, ids, scale) {
     const row = new T.Group();
-    row.position.set(121, 0, 3.7);
+    row.position.z = 3.7;
     group.add(row);
     const colors = { 3: '#f8df88', 5: '#dda058', 4: '#cb5644', 7: '#9c4a3e' };
     const pixels = window.MadCartridge.pixels;
@@ -156,58 +135,36 @@
     return row;
   }
 
-  function dimensionMark(group, stage) {
-    const label = new T.Group();
-    label.name = 'Moving 3D suffix';
-    group.add(label);
-    // The upper and lower bowls share a narrow waist. The return stroke of the D
-    // curls back to the foot of its spine while keeping its counter open.
-    const ink = { color: '#935770', belly: '#c47886', highlight: '#f0bb9b' };
-    const three = stage.tentacle(
-      label,
-      [
-        [-18, -6, 1],
-        [-15, -9, 2],
-        [-9, -9.5, 2],
-        [-4, -7, 2],
-        [-4, -4, 2],
-        [-7, -1.8, 3],
-        [-12, 0, 3],
-        [-7, 0.8, 2],
-        [-3, 4, 1],
-        [-3.5, 7, 2],
-        [-7, 9.5, 2],
-        [-12, 10, 2],
-        [-16, 8, 1],
-        [-18, 6, 1],
-        [-20.5, 6.8, 1],
-        [-21.1, 9, 1],
-        [-19.5, 10.2, 1]
-      ],
-      { ...ink, radius: 1.95, tipRadius: 0.38, amplitude: 1.18, phase: 0.35, name: 'Tentacle numeral 3' }
-    );
-    const d = stage.tentacle(
-      label,
-      [
-        [4, 10, 1],
-        [4, 4, 1],
-        [4, -3, 1],
-        [4, -9, 1],
-        [10, -9.5, 2],
-        [14, -8.5, 3],
-        [18, -5.5, 2],
-        [19, 0, 2],
-        [18, 5.5, 3],
-        [14, 9, 2],
-        [9, 10, 1],
-        [5, 9.5, 1],
-        [2.7, 10, 1],
-        [1.1, 12, 1],
-        [1.7, 13.4, 0.8]
-      ],
-      { ...ink, radius: 2.05, tipRadius: 0.42, amplitude: 1.12, phase: 2.4, name: 'Tentacle letter D' }
-    );
-    return { label, three, d };
+  function dimensionMark(sign, stage) {
+    // The copper faces sit at z=4.4. Each arm comes up around one casting,
+    // draws a letter in the space between rows, then dives around another stroke.
+    const ink = { color: '#9a6479', belly: '#da929d', highlight: '#f7cfab' };
+    const three = stage.tentacle(sign, [
+      [-23, -20, -3], [-25, -17, -2], [-25, -14, 4], [-22, -12, 7.4],
+      [-19, -12, 8], [-15, -14, 8], [-9, -14.4, 8], [-4, -13, 7],
+      [-1.5, -9, 6.4], [-2.5, -5, 7.4], [-6, -2.5, 8], [-12, -0.5, 8],
+      [-6, 0.7, 8], [-1.5, 4, 7], [-1, 8.7, 7], [-5.5, 12.5, 7.5],
+      [-11.5, 13.7, 7.5], [-17, 11.7, 7], [-20, 8.5, 4.5],
+      [-24, 7, -2], [-29, 9, -2.5], [-30.5, 13, 2], [-28, 15.6, 7],
+      [-25, 15, 7.5], [-23.4, 12.9, 2], [-24.5, 11.5, -2.5], [-29, 12, -2.5],
+      [-33, 15, 1], [-35, 19.6, 7], [-39, 20, 7.2], [-41, 17, 1.2]
+    ], { ...ink, radius: 2.45, tipRadius: 0.48, amplitude: 1.05, phase: 0.35, name: 'Tentacle numeral 3' });
+
+    // The D threads up through the S and crosses the lower bowl of the 3 before rising into its spine.
+    const d = stage.tentacle(sign, [
+      [-18.3, 14, -3.2], [-16.6, 11.2, -1.5], [-12.7, 8.8, 5.1], [-8.7, 7.8, 7.9],
+      [-5.6, 7.6, 9.5], [-2.2, 9.4, 12.3], [1.3, 13.5, 10.4], [6.2, 16, 7.3],
+      [7.7, 15.5, 7.6], [7.5, 9.3, 8.0], [6.8, 1.6, 7.7], [6.5, -8.8, 8.0],
+      [8, -10.4, 7.6], [13.5, -10.4, 6.9],
+      [18.4, -8.4, -2], [23.5, -4.6, -2], [28, -0.5, 6.5], [28.7, 5.4, 7.4],
+      [25.4, 11.1, 8], [19.9, 14.8, 8], [13.5, 16.5, 7.5], [8.5, 16.3, 7.3],
+      [5.3, 15.6, 4.5], [5.5, 18.7, -2.5], [10.5, 21.3, -2.7], [14.4, 21, 3.5],
+      [17.3, 19, 6.2], [17, 16.6, 5.8]
+    ], {
+      color: '#634c6b', belly: '#aa7098', highlight: '#edbba7',
+      radius: 2.45, tipRadius: 0.55, amplitude: 0.95, phase: 2.4, name: 'Tentacle letter D'
+    });
+    return [three, d];
   }
 
   // A distant, slow-turning ringed body gives the observatory a second depth plane.
@@ -297,12 +254,15 @@
   window.createVoxelTitleScene = function createVoxelTitleScene(stage) {
     const group = new T.Group();
     group.name = 'Title observatory';
-    const fitWindow = hull(group);
+    const fitWindow = hull(group, stage);
     const planet = moon(group);
-    const mad = word(group, stage, [167, 168, 169], 2.23);
-    const physicist = word(group, stage, [170, 183, 184, 185, 186, 200, 186, 185, 187], 2.48);
-    const mark = dimensionMark(group, stage);
-    const version = stage.text(group, 'v' + window.gameVersion, 195, 108, 0, {
+    const sign = new T.Group();
+    sign.name = 'Woven copper title';
+    group.add(sign);
+    const mad = word(sign, stage, [167, 168, 169], 2.35);
+    const physicist = word(sign, stage, [170, 183, 184, 185, 186, 200, 186, 185, 187], 2.48);
+    const arms = dimensionMark(sign, stage);
+    const version = stage.text(group, 'v' + window.gameVersion, 0, 0, 0, {
       color: '#c5d6cd',
       depth: 0.55,
       small: true
@@ -315,24 +275,31 @@
       get menuBounds() {
         return activeMenu.bounds;
       },
-      update(frame, screen, portrait = false, visibleHeight = 320) {
+      update(frame, screen, portrait = false, visibleHeight = 320, promptTop, visibleWidth = 240) {
         const extra = portrait ? Math.max(0, (visibleHeight - 136) / 2) : 0;
-        fitWindow(extra, portrait);
-        mad.position.y = -(portrait ? 14 - extra * 0.46 : 21);
-        physicist.position.y = -(portrait ? 40 - extra * 0.32 : 43.5);
-        mad.scale.setScalar(portrait ? 1.28 : 1);
-        physicist.scale.setScalar(portrait ? 1.12 : 1);
-        mark.label.position.set(121, -(portrait ? 66 - extra * 0.17 : 69.3), 5);
-        mark.label.scale.setScalar(portrait ? 1.23 : 1.04);
-        mark.three.update(frame.tick);
-        mark.d.update(frame.tick);
-        const menuTop = portrait ? 87 + extra * 0.03 : 88.5;
-        // Keep the moon clear of both keys on tall phones and nearly-square tablets.
-        const moonY = portrait ? Math.max(menuTop + 85, 92 + extra * 0.71) : 85;
+        fitWindow(visibleWidth, visibleHeight);
+        // Read both rows' one-pixel bob directly from the sprites drawn by the cartridge.
+        const madY = frame.draws?.find((draw) => draw.op === 'spr' && draw.args[0] === 167)?.args[2] ?? 28;
+        const physicistY = frame.draws?.find((draw) => draw.op === 'spr' && draw.args[0] === 170)?.args[2] ?? 52;
+        sign.position.set(121, -(portrait ? 46 - extra * 0.28 : 46), 0);
+        sign.scale.setScalar(portrait ? 1.1 : 1);
+        mad.position.y = 15.5 - (madY - 28);
+        physicist.position.y = -14.5 - (physicistY - 52);
+        for (const arm of arms) {
+          arm.position.y = -0.5 * (madY - 28 + physicistY - 52);
+          arm.update(frame.tick);
+        }
+        const versionY = portrait ? 100 + extra : 108;
+        // Reserve a line below the two tall keys when a portrait window is nearly square.
+        const menuTop = portrait ? Math.min(87 + extra * 0.03, versionY - 79) : 88.5;
+        let moonY = portrait ? Math.max(menuTop + 85, 92 + extra * 0.71) : 85;
+        if (portrait && moonY + 12 > versionY) moonY = -sign.position.y - 25;
         planet.rotation.y = frame.tick * 0.0018;
-        planet.parent.position.set(portrait ? 176 : 198, -moonY, -13);
-        version.position.y = -108 - extra;
-        version.scale.setScalar(portrait ? 1.35 : 1);
+        planet.parent.position.set(portrait ? 181 : 198, -moonY, -13);
+        const versionScale = portrait ? 1.35 : 1;
+        version.scale.setScalar(versionScale);
+        const versionRight = 120 + visibleWidth / 2 - 41;
+        version.position.set(versionRight - version.name.length * 4 * versionScale, -versionY, 0);
         activeMenu = portrait ? tall : wide;
         wide.rack.visible = !portrait;
         tall.rack.visible = portrait;

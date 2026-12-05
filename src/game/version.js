@@ -1,1 +1,1 @@
-window.gameVersion = '2.0.0';
+window.gameVersion = '2.0.1';
