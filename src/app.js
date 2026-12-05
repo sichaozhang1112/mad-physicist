@@ -21,6 +21,7 @@
     if (wasDown !== input.sources.size > 0) input.edges.push(!wasDown);
   }
   let titleChoice = null;
+  let titleBounds;
   function frameInput() {
     const result = inputs.map((input) => {
       if (input.edges.length) input.down = input.edges.shift();
@@ -135,14 +136,7 @@
     canvas.classList.remove('orbiting');
     if (previous?.surface.hasPointerCapture(previous.id)) previous.surface.releasePointerCapture(previous.id);
   }
-  const credits = [
-    ['Code', 'RATTAR, Playground'],
-    ['Art', 'Hustree, M!'],
-    ['Producer', 'GANAH'],
-    ['Design', 'Roku, Timechaser, GANAH'],
-    ['Sound', 'Roku, Playground'],
-    ['Music', 'Roku']
-  ];
+  const creditsLabel = 'Credits. ' + window.voxelCredits.map(([role, names]) => role + ': ' + names.join(', ')).join('. ') + '. Press A or click to return.';
   function paintMeter(canvas, value, max, fill, light) {
     const context = canvas.getContext('2d');
     const width = canvas.width,
@@ -205,24 +199,47 @@
   function playSounds(snapshot) {
     for (const event of snapshot.sounds) audio[event.op](...event.args);
   }
+  function presentationScreen() {
+    if (panel === 'credits') return 'credits';
+    const native = frame?.nativeScreen;
+    if (native === 'title' || native === 'credits') return native;
+    return native === 'dialog' && frame.dialog?.id === 1 ? 'intro' : null;
+  }
   function activeCanvas() {
-    return frame?.nativeScreen || flat ? flatCanvas : canvas;
+    return !presentationScreen() && (frame?.nativeScreen || flat) ? flatCanvas : canvas;
   }
   function drawFrame() {
-    if (frame.nativeScreen || flat) original.draw(frame);
+    const screen = presentationScreen();
+    if (screen) {
+      const display = panel === 'credits' ? { tick: Math.floor(performance.now() * .06) } : frame;
+      const prompt = screen === 'intro' ? $('storyContinue').getBoundingClientRect() : null;
+      const bounds = renderer.drawPresentation(screen, display, prompt);
+      if (bounds && bounds !== titleBounds) {
+        titleBounds = bounds;
+        Array.from($('titleChoices').children).forEach((button, index) => {
+          const [x, y, w, h] = bounds[index];
+          Object.assign(button.style, {
+            left: (100 * x / 240) + '%', top: (100 * y / 136) + '%',
+            width: (100 * w / 240) + '%', height: (100 * h / 136) + '%'
+          });
+        });
+      }
+    } else if (frame.nativeScreen || flat) original.draw(frame);
     else if (frame.level) renderer.draw(frame);
     needsDraw = false;
   }
   function updateHud(now) {
-    const native = frame.nativeScreen;
+    const native = panel === 'credits' ? 'credits' : frame.nativeScreen;
     const inRoom = !native && frame.scene === 'play' && frame.level > 0;
     const active = activeCanvas();
     canvas.hidden = active !== canvas;
     flatCanvas.hidden = active !== flatCanvas;
     $('titleChoices').hidden = native !== 'title' || frame.scene !== 'menu' || !!panel;
+    $('creditsReturn').hidden = native !== 'credits';
     const story = frame.dialog;
     const canContinue = story?.id === 1 || (story?.id === 8 && story.elapsed >= story.duration);
     $('storyContinue').hidden = native !== 'dialog' || !!panel || !canContinue;
+    $('storyContinue').classList.toggle('voxel-prompt', native === 'dialog' && story?.id === 1);
     $('statusBar').hidden = !inRoom;
     $('autoStatus').hidden = !autoPlayer || !!panel || story?.id === 1;
     $('touch').hidden = !inRoom || !!panel;
@@ -231,11 +248,11 @@
         native === 'title'
           ? 'Mad Physicist title screen. Use the arrow keys to select, then press Space or Enter.'
           : native === 'credits'
-            ? 'Credits. Press A or click to return.'
+            ? creditsLabel
             : frame.dialog?.lines.join(' ') || 'Opening story. Click to continue.';
-      flatCanvas.setAttribute('aria-label', label);
-    } else if (flat) {
-      flatCanvas.setAttribute('aria-label', 'Original top-down game view');
+      active.setAttribute('aria-label', label);
+    } else {
+      active.setAttribute('aria-label', flat ? 'Original top-down game view' : '3D game view');
     }
     if (!inRoom) {
       for (const id of ['loadout', 'boss', 'hint', 'dialog']) $(id).hidden = true;
@@ -358,15 +375,22 @@
     return '<dl>' + rows.map(([key, val]) => '<dt>' + key + '</dt><dd>' + val + '</dd>').join('') + '</dl>';
   }
   function buildPanel(name, focusAction) {
+    const wasCredits = panel === 'credits';
     panel = name;
     resetInput();
     audio.setPaused(true);
+    if (wasCredits || name === 'credits') updateHud(performance.now());
     $('touch').hidden = true;
     $('pause').hidden = true;
     $('hint').hidden = true;
     $('autoStatus').hidden = true;
     $('location').classList.remove('show');
-    modal.hidden = false;
+    modal.hidden = name === 'credits';
+    if (name === 'credits') {
+      $('creditsReturn').focus({ preventScroll: true });
+      needsDraw = true;
+      return;
+    }
     const back = '<button class="back" type="button" data-action="pause">Back</button>';
     let title, body;
     switch (name) {
@@ -383,10 +407,6 @@
           ['V', 'Switch view'],
           ['Esc', 'Pause / resume']
         ]) + back;
-        break;
-      case 'credits':
-        title = 'Mad Physicist';
-        body = '<p>PEANUX Studio / 2019 / ' + window.MadCartridge.version + '</p>' + list(credits) + back;
         break;
       case 'restart':
         title = 'Restart game?';
@@ -463,6 +483,10 @@
   window.addEventListener('resize', resizeInterface);
   $('pause').addEventListener('click', () => buildPanel('pause'));
   $('closePanel').addEventListener('click', panelBack);
+  $('creditsReturn').addEventListener('click', () => {
+    if (panel === 'credits') panelBack();
+    else if (frame.scene === 'credits') tap(4, 'credits-return');
+  });
   modal.addEventListener('click', (e) => {
     const act = e.target.closest('[data-action]')?.dataset.action;
     if (act === 'resume') closePanel();
@@ -758,7 +782,7 @@
     }
     if (panel) {
       if (e.code === 'Tab') {
-        const choices = modal.querySelectorAll('button:not([hidden]),summary'),
+        const choices = panel === 'credits' ? [$('creditsReturn')] : modal.querySelectorAll('button:not([hidden]),summary'),
           first = choices[0],
           last = choices[choices.length - 1];
         if (e.shiftKey && document.activeElement === first) {
@@ -814,7 +838,7 @@
         }
         updateHud(time);
       }
-      if (!panel || needsDraw) drawFrame();
+      if (!panel || panel === 'credits' || needsDraw) drawFrame();
       lastTime = time;
       requestAnimationFrame(tick);
     } catch (error) {

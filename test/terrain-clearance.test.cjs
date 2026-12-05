@@ -1,4 +1,4 @@
-// Compare the final game pixels with and without real foreground piers.
+// Exercise the world and the dedicated voxel presentation scenes on the actual GPU renderer.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -18,7 +18,7 @@ const browser = [
 ].find((file) => file && fs.existsSync(file));
 
 test(
-  'foreground piers occlude the student, floor and collectibles while passable terrain stays flat',
+  'WebGL renders solid piers, passable terrain, screen-relative arrows and the voxel title, opening and credits',
   {
     skip: browser
       ? false

@@ -16,6 +16,7 @@
     ),
     (ch) => ch.charCodeAt(0)
   );
+  window.ticFontRows = font;
 
   // Equivalent to MadPhysicist.lua's redraw callback, for the foreground map only.
   function remap(id, x, y, frame) {

@@ -20,6 +20,10 @@
 <script src="../../src/game/runtime.js"></script>
 <script src="../../src/render/voxel-art.js"></script>
 <script src="../../src/render/pixel-look.js"></script>
+<script src="../../src/render/original-view.js"></script>
+<script src="../../src/render/presentation.js"></script>
+<script src="../../src/render/title-scene.js"></script>
+<script src="../../src/render/story-scene.js"></script>
 <script src="../../src/render/renderer.js"></script>
 <script>
   // Open directly in a WebGL2 browser to inspect the actual GPU result.
@@ -31,6 +35,7 @@
     let gpu,
       scene,
       camera,
+      presentation,
       omit = [];
     THREE.WebGLRenderer = class extends NativeRenderer {
       constructor(options) {
@@ -39,6 +44,7 @@
         const render = this.render.bind(this);
         this.render = (s, c) => {
           const hidden = [];
+          if (s.name.startsWith('voxel-')) presentation = s;
           if (!s.overrideMaterial && c.layers.mask & 1 && s.children.some((o) => o.isGroup)) {
             scene = s;
             camera = c;
@@ -101,6 +107,9 @@
     function pixels(hidden) {
       omit = hidden;
       view.draw(frame);
+      return readPixels();
+    }
+    function readPixels() {
       const gl = gpu.getContext(),
         w = gl.drawingBufferWidth,
         h = gl.drawingBufferHeight;
@@ -228,8 +237,56 @@
     frame = trial;
     view.draw(frame);
     view.orbit(Math.PI / 0.007, 0);
+    const worldSize = gpu.getDrawingBufferSize(new THREE.Vector2());
+
+    // Compare output at the same clock value so background motion cannot pass these assertions.
+    function screenPixels(name, state) {
+      presentation = null;
+      view.drawPresentation(name, { ...state, tick: 180 });
+      check(presentation?.name === 'voxel-' + name, 'The ' + name + ' screen must render as a WebGL scene');
+      let solid = false;
+      presentation.traverseVisible((object) => {
+        if (solid || !object.isMesh || object.count === 0) return;
+        object.geometry.computeBoundingBox();
+        const size = object.geometry.boundingBox.getSize(new THREE.Vector3());
+        solid = Math.min(size.x, size.y, size.z) > 0;
+      });
+      check(solid, 'Missing geometry with depth on the ' + name + ' screen');
+      return readPixels();
+    }
+    const story = createGameRuntime();
+    const title = story.frame();
+    story.frame([false, true]);
+    const selected = story.frame();
+    check(changed(screenPixels('title', title), screenPixels('title', selected)) > 5,
+      'Changing the selected menu row must change the displayed voxels');
+    story.frame([false, false, false, false, true]);
+    const credits = story.frame();
+    check(credits.nativeScreen === 'credits', 'Missing native credits');
+    const credited = screenPixels('credits', credits);
+    const creditName = presentation.getObjectByName('RATTAR');
+    check(creditName, 'Missing the programmer credit on the plaque');
+    creditName.visible = false;
+    const withoutName = screenPixels('credits', credits);
+    creditName.visible = true;
+    check(changed(credited, withoutName) > 10, 'The credited name must be visible in the rendered plaque');
+    story.frame([false, false, false, false, true]);
+    story.frame();
+    story.frame([true, false, false, false, true]);
+    story.frame();
+    story.frame([], undefined, true);
+    const early = story.frame();
+    let complete = early;
+    for (let i = 0; i < early.dialog.duration; i++) complete = story.frame();
+    check(complete.dialog.page === 2 && complete.dialog.visible[1].length > early.dialog.visible[1].length,
+      'The original letter should type on one page');
+    check(changed(screenPixels('intro', early), screenPixels('intro', complete)) > 30,
+      'The voxel letter must reveal its text as the cartridge types');
+    view.draw(trial);
+    check(gpu.getDrawingBufferSize(new THREE.Vector2()).equals(worldSize),
+      'The game must restore its own pixel resolution after a presentation');
     document.getElementById('result').textContent =
-      'PASS: solid foreground piers, passable panel, thermal strips and screen-relative arrows';
+      'PASS: solid foreground piers, passable terrain, screen-relative arrows and voxel presentation screens';
   } catch (error) {
     document.getElementById('result').textContent = 'FAIL: ' + error.message;
     console.error(error);

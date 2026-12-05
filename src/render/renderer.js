@@ -1583,8 +1583,8 @@
         aspect = w / h;
       // Splat samples are composited on a fixed pixel grid, then presented with nearest scaling.
       const { width: pw, height: ph } = window.gamePixelGrid(w, h);
+      if (canvas.width !== pw || canvas.height !== ph) renderer.setSize(pw, ph, false);
       if (pw !== logicalWidth || ph !== logicalHeight) {
-        renderer.setSize(pw, ph, false);
         featureDepth.setSize(pw, ph);
         artTexel.set(1 / pw, 1 / ph);
         logicalWidth = pw;
@@ -2127,6 +2127,11 @@
       );
     }
 
-    return { draw, setLavaStyle, orbit, groundPoint, walkDirection };
+    let presentation;
+    function drawPresentation(screen, frame, promptRect) {
+      presentation ??= window.createVoxelPresentation();
+      return presentation.draw(renderer, canvas, screen, frame, promptRect);
+    }
+    return { draw, drawPresentation, setLavaStyle, orbit, groundPoint, walkDirection };
   };
 })();

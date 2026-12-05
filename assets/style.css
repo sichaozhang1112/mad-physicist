@@ -575,7 +575,16 @@ button:focus-visible,
   color: var(--pale);
   white-space: nowrap;
 }
-/* Mirror the cartridge's 240 × 136 letterbox for mouse and keyboard title choices. */
+#storyContinue.voxel-prompt > * {
+  visibility: hidden;
+}
+#creditsReturn {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+/* The projected menu bounds are expressed in the 240 × 136 composition's coordinates. */
 #titleChoices {
   position: absolute;
   left: 50%;
@@ -587,16 +596,7 @@ button:focus-visible,
 }
 #titleChoices button {
   position: absolute;
-  left: 33.3333%;
-  width: 31.25%;
-  height: 7.35294%;
   pointer-events: auto;
-}
-[data-title-choice='start'] {
-  top: 59.55882%;
-}
-[data-title-choice='credits'] {
-  top: 66.91176%;
 }
 #world.orbiting {
   cursor: grabbing;

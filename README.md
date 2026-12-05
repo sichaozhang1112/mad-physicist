@@ -2,7 +2,7 @@
 
 [Play the game](https://sichaozhang1112.github.io/mad-physicist/)
 
-A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The title music and three-page opening lead into Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
+A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The original title music plays over a space observatory with a raised voxel sign. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
 
 ## Play locally
 
@@ -29,7 +29,7 @@ On the title screen, use the up and down arrows to highlight **Start game** or *
 
 Talk to each teacher to earn their artifact. Touch controls sit directly over the play area. In the final battle, Trinity’s health bar aligns with the student’s status bar on wide screens and with the equipment row on narrow screens. [Final battle HUD](previews/trinity-hud.png)
 
-After victory, the epilogue stays on screen. Once the full line appears, press any key or select the on-screen prompt to open the credits. Restarting the game returns to the original title screen.
+After victory, the epilogue stays on screen. Once the full line appears, press any key or select the on-screen prompt to open the credits. The title menu, pause menu and ending all lead to the same voxel credit plaque with a working Newton’s cradle. Restarting returns to the title screen.
 
 ## Map and artwork
 
@@ -41,7 +41,7 @@ Heat ignites connected butter tiles. Floor fire and fire gates use clusters of t
 
 Characters and items are sculpted from their original sprites and sampled as colored points with surface normals. WebGL renders the points with Gaussian weights, lighting and depth, then resolves the image to a limited palette. Terrain meshes use cartridge textures. The world and HUD share a pixel grid and are scaled with nearest-neighbor sampling. [Rendering reference](https://github.com/siliconjungle/shapeshift-labs-ink-studio)
 
-[Title screen](previews/title.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
+[Title screen](previews/title.png) · [Opening letter and credits](previews/opening-and-credits.png) · [Top-down and voxel views of the same frame](previews/same-frame.png) · [Student walk cycle](previews/walk.webp) · [Lab coat comparison](previews/coat.png)
 
 ## Repository layout
 
