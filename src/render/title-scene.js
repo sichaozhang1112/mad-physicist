@@ -83,7 +83,9 @@
     const row = new T.Group();
     row.position.z = 3.7;
     group.add(row);
-    const colors = { 3: '#f8df88', 5: '#dda058', 4: '#cb5644', 7: '#9c4a3e' };
+    // Match the cover artwork: glowing peach-cream top row, vibrant neon-pink/navy
+    // checkerboard from cartridge indices 4 and 7, and a cool steel-blue 3D rim.
+    const colors = { 3: '#ffe9bc', 5: '#f28c74', 4: '#fc589c', 7: '#243e7a' };
     const pixels = window.MadCartridge.pixels;
     const positions = [],
       normals = [],
@@ -102,7 +104,9 @@
           if (!ink) continue;
           const x = (u - width / 2) * scale,
             y = (v - 4) * scale;
-          box(x, y, 0, scale, scale, 3.7, v === 0 ? '#ad743c' : '#804333');
+          const pad = scale * 0.22;
+          box(x, y, 0, scale, scale, 3.7, v === 0 ? '#89a7bc' : '#5f8ba8');
+          box(x - pad, y - pad, -0.35, scale + pad * 2, scale + pad * 2, 3.35, v === 0 ? '#a8c1cf' : '#85b8d4');
           // Sample a rounded lip at the outside of each stroke, like the student's copper goggles.
           for (let j = 0; j < 3; j++)
             for (let i = 0; i < 3; i++) {

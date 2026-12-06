@@ -2,7 +2,7 @@
 
 [Play the game](https://sichaozhang1112.github.io/mad-physicist/)
 
-A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The title frame uses the stepped lintel, fluted posts and recessed sill from the original title map, extruded into shallow steel relief. The same scrolling cartridge star map appears behind the rooms, title, invitation, credits and endings. The original title music plays as the two rows of copper lettering bob in time with their cartridge sprites. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
+A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The title frame uses the stepped lintel, fluted posts and recessed sill from the original title map, extruded into shallow steel relief. The same scrolling cartridge star map appears behind the rooms, title, invitation, credits and endings. The original title music plays as the two rows of neon-pink-and-navy checkered lettering with peach top highlights and steel-blue rims bob in time with their cartridge sprites. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
 
 ## Play locally
 
