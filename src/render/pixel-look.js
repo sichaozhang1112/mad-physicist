@@ -74,7 +74,17 @@
     '#ff64a3',
     '#172954',
     '#223b75',
-    '#315294'
+    '#315294',
+    // Neon sign gas in the cover's pink and peach, and the light it throws on the navy backer.
+    '#fc589c',
+    '#ff9cc6',
+    '#ffe4f0',
+    '#f28c74',
+    '#ffcf9e',
+    '#ffe9bc',
+    '#8a2a60',
+    '#5a1f45',
+    '#5f8ba8'
   ];
   function linear(x) {
     return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
