@@ -21,6 +21,17 @@
   }
   try {
     advance();
+    // Title menu: ArrowUp / ArrowDown wrap cleanly between Start and Credits.
+    check(!key('keydown', 'ArrowUp'), 'ArrowUp must be handled on the title menu');
+    key('keyup', 'ArrowUp');
+    advance();
+    check(button('[data-title-choice="credits"]').getAttribute('aria-current') === 'true',
+      'ArrowUp from Start must wrap to Credits on the title menu');
+    check(!key('keydown', 'ArrowDown'), 'ArrowDown must be handled on the title menu');
+    key('keyup', 'ArrowDown');
+    advance();
+    check(button('[data-title-choice="start"]').getAttribute('aria-current') === 'true',
+      'ArrowDown from Credits must wrap back to Start on the title menu');
     button('[data-title-choice="start"]').click();
     advance();
     for (let i = 0; i < 3; i++) {
@@ -31,6 +42,16 @@
     }
     check(!button('#pause').hidden, 'Expected the classroom');
     button('#pause').click();
+    // Pause menu: ArrowDown / ArrowUp move focus through options and wrap at both ends.
+    check(document.activeElement.dataset.action === 'resume', 'Pause menu must start on Resume');
+    check(!key('keydown', 'ArrowDown'), 'ArrowDown must move focus in the pause menu');
+    check(document.activeElement.dataset.action === 'controls', 'ArrowDown from Resume must focus Controls');
+    check(!key('keydown', 'ArrowUp'), 'ArrowUp must move focus back in the pause menu');
+    check(document.activeElement.dataset.action === 'resume', 'ArrowUp from Controls must return to Resume');
+    check(!key('keydown', 'ArrowUp'), 'ArrowUp from top item must wrap to bottom');
+    check(document.activeElement.dataset.action === 'restart', 'ArrowUp from Resume must wrap to Restart game');
+    check(!key('keydown', 'ArrowDown'), 'ArrowDown from bottom item must wrap to top');
+    check(document.activeElement.dataset.action === 'resume', 'ArrowDown from Restart game must wrap to Resume');
     for (const code of ['Enter', 'Space']) {
       button('[data-action="credits"]').click();
       check(!returnButton.hidden, 'Could not enter credits');

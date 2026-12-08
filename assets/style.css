@@ -361,9 +361,11 @@ button:focus-visible,
   border-left: 2rem solid transparent;
 }
 .menu-list button:hover,
+.menu-list button:focus,
 .menu-list button:focus-visible {
   color: var(--gold);
   background: #293342;
+  border-left-color: var(--gold);
 }
 .menu-list .primary {
   color: var(--ink);
@@ -371,9 +373,11 @@ button:focus-visible,
   border-left-color: #8dc244;
 }
 .menu-list button.primary:hover,
+.menu-list button.primary:focus,
 .menu-list button.primary:focus-visible {
   color: var(--ink);
   background: var(--paper);
+  border-left-color: #8dc244;
 }
 .menu-list small {
   color: #a5aeaa;

@@ -238,6 +238,12 @@
     canvas.hidden = active !== canvas;
     flatCanvas.hidden = active !== flatCanvas;
     $('titleChoices').hidden = native !== 'title' || frame.scene !== 'menu' || !!panel;
+    if (!$('titleChoices').hidden) {
+      for (const button of $('titleChoices').children) {
+        if (button.dataset.titleChoice === frame.menuSelection) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+      }
+    }
     $('creditsReturn').hidden = native !== 'credits';
     const story = frame.dialog;
     const canContinue = story?.id === 1 || (story?.id === 8 && story.elapsed >= story.duration);
@@ -775,6 +781,16 @@
       if (!e.repeat) tap(4, e.code);
       return;
     }
+    if (!panel && frame?.scene === 'menu' && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+      e.preventDefault();
+      if (!e.repeat) {
+        const target = frame.menuSelection === 'credits' ? 'start' : 'credits';
+        const choice = $('titleChoices').querySelector('[data-title-choice="' + target + '"]');
+        if (choice && $('titleChoices').contains(document.activeElement)) choice.focus({ preventScroll: true });
+        else tap(target === 'start' ? 0 : 1, e.code);
+      }
+      return;
+    }
     if (e.code === 'KeyP' && !panel && frame?.scene !== 'credits') {
       e.preventDefault();
       if (!e.repeat) {
@@ -803,7 +819,23 @@
       return;
     }
     if (panel) {
-      if (e.code === 'Tab') {
+      if (e.code === 'ArrowUp' || e.code === 'ArrowDown') {
+        const choices = Array.from($('panelBody').querySelectorAll('button:not([hidden]),summary'));
+        if (choices.length) {
+          e.preventDefault();
+          const step = e.code === 'ArrowDown' ? 1 : -1;
+          const index = choices.indexOf(document.activeElement);
+          const next =
+            index < 0 ? (step > 0 ? 0 : choices.length - 1) : (index + step + choices.length) % choices.length;
+          choices[next].focus({ preventScroll: true });
+        }
+      } else if (e.code === 'KeyZ') {
+        const active = document.activeElement;
+        if (active && modal.contains(active) && active.matches('button:not([hidden]),summary')) {
+          e.preventDefault();
+          if (!e.repeat) active.click();
+        }
+      } else if (e.code === 'Tab') {
         const choices = modal.querySelectorAll('button:not([hidden]),summary'),
           first = choices[0],
           last = choices[choices.length - 1];
