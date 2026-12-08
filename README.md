@@ -2,7 +2,17 @@
 
 [Play the game](https://sichaozhang1112.github.io/mad-physicist/)
 
+![Mad Physicist](previews/promo-gifs/mad-physicist-poster.gif)
+
 A voxel edition of PEANUX Studio’s 2019 game, based on the original v1.10 web release and its 16 areas. The title frame is built on the same voxel grid as the lettering using the station’s own architecture: cantilevered steel parapets over ribbed shadow channels, angled corner bastions with copper pier caps, a small upper-left telemetry console, and external flanged pipes along the flanks. The same scrolling cartridge star map appears behind the rooms, title, invitation, credits and endings. The original title music plays as the two title rows, sculpted as glowing neon-pink voxel tubes with peach-cream top highlights on contour-cut navy backers and steel-blue rims, drift gently around all three axes while bobbing in time with their cartridge sprites and one tired tube flickers now and then. A sealed letter opens over three pages before the student arrives in Newton’s classroom. The yellow guide waits to the student’s right, and the first key lies north of the starting point.
+
+## Gameplay previews
+
+| | |
+| :---: | :---: |
+| ![Title screen](previews/promo-gifs/00-title.gif)<br>*Animated 3D neon title* | ![Gravity pull](previews/promo-gifs/01-gravity-pull.gif)<br>*Newton’s gravity pull* |
+| ![Heat and cold gates](previews/promo-gifs/03-heat-and-cold.gif)<br>*Kelvin’s heat and cold* | ![Time field and fire](previews/promo-gifs/04-time-haste.gif)<br>*Galileo’s time field* |
+| ![Space portals and combat](previews/promo-gifs/05-space-portals.gif)<br>*Combat and portals* | ![Trinity boss fight](previews/promo-gifs/08-trinity-boss.gif)<br>*Final battle with Trinity* |
 
 ## Play locally
 
@@ -71,6 +81,8 @@ GitHub Pages serves this repository from the root of `main`. Push an update to `
 The cover and the GitHub Release read the same `major.minor.patch` number from `src/game/version.js`. For a release containing only fixes or polish, run `node scripts/version.cjs patch`. For a release with a new feature, run `node scripts/version.cjs minor` to advance the minor number and reset the patch number to zero. Only the project owner chooses a new major number. Commit the version change with the release and push it to `main`. The release workflow publishes the corresponding `vX.Y.Z` tag at that commit. The bundled cartridge keeps its original v1.10 identifier.
 
 ## Original credits
+
+![Credits plaque](previews/promo-gifs/07-credits.gif)
 
 | Role | Credits |
 | --- | --- |
